@@ -123,7 +123,8 @@ describe('SmtpService', () => {
 
       const call = transport.sendMail.mock.calls[0][0];
       expect(call.html).toBe('<h1>Hello</h1>');
-      expect(call.text).toBeUndefined();
+      // An HTML send also carries a text alternative (ported from upstream 88c32bc).
+      expect(call.text).toBe('Hello');
     });
   });
 });

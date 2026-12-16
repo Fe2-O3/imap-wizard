@@ -14,6 +14,8 @@ import { mcpLog } from '../logging.js';
 import type RateLimiter from '../safety/rate-limiter.js';
 import { sanitizeTemplateVariable } from '../safety/validation.js';
 import type { AccountConfig, DryRunPlan, SendResult } from '../types/index.js';
+import { stripHtml } from '../utils/html.js';
+import { quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
 import type ImapService from './imap.service.js';
 import {
   type OutgoingAttachmentInput,
@@ -118,6 +120,8 @@ export interface ReplyOptions {
   attachments?: OutgoingAttachmentInput[];
   /** Set on a deliberate repeat to pass the duplicate-send guard. */
   allowDuplicate?: boolean;
+  /** Defaults to true: the original is quoted below the reply. False sends the bare body. */
+  quoteOriginal?: boolean;
 }
 
 export interface ForwardOptions {
@@ -197,7 +201,11 @@ export default class SmtpService {
       cc: options.cc?.join(', '),
       bcc: options.bcc?.join(', '),
       subject: options.subject,
-      ...(options.html ? { html: options.body } : { text: options.body }),
+      // Mail with only an HTML part is flagged by spam filters and unreadable in
+      // text clients, so an HTML send also carries a generated text alternative.
+      ...(options.html
+        ? { html: options.body, text: stripHtml(options.body) }
+        : { text: options.body }),
       messageId,
       ...(options.inReplyTo ? { inReplyTo: options.inReplyTo } : {}),
       ...(options.references ? { references: options.references.join(' ') } : {}),
@@ -306,6 +314,17 @@ export default class SmtpService {
       ? original.subject
       : `Re: ${original.subject}`;
 
+    // The original goes below the reply, as desktop mail clients do. Both forms
+    // quote it as escaped text (see utils/quote.ts), never as raw markup. For an
+    // HTML reply the text alternative is derived from the quoted HTML.
+    const includeQuote = options.quoteOriginal !== false;
+    const htmlBody = options.html
+      ? options.body + (includeQuote ? quoteOriginalAsHtml(original) : '')
+      : undefined;
+    const textBody = options.html
+      ? undefined
+      : options.body + (includeQuote ? quoteOriginalAsText(original) : '');
+
     const mailOptions = {
       from: account.fullName ? { name: account.fullName, address: account.email } : account.email,
       to: to.join(', '),
@@ -314,7 +333,9 @@ export default class SmtpService {
       inReplyTo: original.messageId,
       references: references.join(' '),
       messageId: `<${crypto.randomUUID()}@${account.email.split('@')[1]}>`,
-      ...(options.html ? { html: options.body } : { text: options.body }),
+      ...(htmlBody !== undefined
+        ? { html: htmlBody, text: stripHtml(htmlBody) }
+        : { text: textBody }),
       ...(extraAttachments.length
         ? {
             attachments: extraAttachments.map((attachment) => ({
@@ -796,7 +817,9 @@ export default class SmtpService {
       messageId: `<${crypto.randomUUID()}@${account.email.split('@')[1]}>`,
       inReplyTo: draft.inReplyTo,
       references: draft.references?.join(' '),
-      ...(draft.bodyHtml ? { html: draft.bodyHtml } : { text: draft.bodyText ?? '' }),
+      ...(draft.bodyHtml
+        ? { html: draft.bodyHtml, text: draft.bodyText ?? stripHtml(draft.bodyHtml) }
+        : { text: draft.bodyText ?? '' }),
       ...(draftAttachments.length > 0 ? { attachments: draftAttachments } : {}),
       disableFileAccess: true,
       disableUrlAccess: true,

@@ -119,7 +119,8 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
     {
       title: 'Reply email',
       description:
-        'Reply to an email with proper threading (In-Reply-To & References headers). Use get_email first to read the original.',
+        'Reply to an email with proper threading (In-Reply-To & References headers). Use get_email first to read the original. ' +
+        'The original is quoted below the reply unless quoteOriginal=false.',
       inputSchema: z.object({
         account: z.string().describe('Account name from list_accounts'),
         emailId: z.string().describe('Email ID to reply to (from list_emails or get_email)'),
@@ -127,6 +128,10 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         body: z.string().max(MAX_EMAIL_BODY_LENGTH).describe('Reply body content'),
         replyAll: z.boolean().default(false).describe('Reply to all recipients'),
         html: z.boolean().default(false).describe('Send as HTML'),
+        quoteOriginal: z
+          .boolean()
+          .default(true)
+          .describe('Quote the original message below the reply'),
         attachments: z
           .array(attachmentInput)
           .optional()

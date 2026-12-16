@@ -1,0 +1,96 @@
+/**
+ * A reply used to carry only the new text, so the recipient saw an answer with
+ * no sign of what it answered. Every desktop client quotes the original; so
+ * does this. An HTML original is quoted as escaped text, never as raw markup,
+ * because its markup is controlled by the sender.
+ *
+ * Ported from codefuturist/email-mcp d2bdf40 and 44a0364.
+ */
+
+import SmtpService from './smtp.service.js';
+
+const sendMail = vi.fn().mockResolvedValue({ messageId: '<sent@example.invalid>' });
+
+const original = {
+  id: '42',
+  subject: 'Project update',
+  date: 'Mon, 25 May 2026 16:11:00 +0200',
+  from: { name: 'Alex', address: 'alex@example.invalid' },
+  to: [{ address: 'me@example.invalid' }],
+  cc: [],
+  messageId: '<orig-42@example.invalid>',
+  references: ['<root@example.invalid>'],
+  bodyText: 'Where are we on the launch?' as string | undefined,
+  bodyHtml: undefined as string | undefined,
+  attachments: [],
+};
+
+function buildService(overrides: Partial<typeof original> = {}) {
+  sendMail.mockClear();
+  const connections = {
+    getAccount: () => ({
+      email: 'me@example.invalid',
+      fullName: 'Me',
+      smtp: { host: 'smtp.example.invalid' },
+    }),
+    getSmtpTransport: async () => ({ sendMail }),
+  };
+  const imapService = { getEmail: async () => ({ ...original, ...overrides }) };
+  return new SmtpService(
+    connections as never,
+    { tryConsume: () => true } as never,
+    imapService as never,
+  );
+}
+
+function sent(): Record<string, string> {
+  return sendMail.mock.calls.at(-1)?.[0] as Record<string, string>;
+}
+
+describe('reply quotes the original', () => {
+  it('appends an attribution and > lines below a text reply by default', async () => {
+    await buildService().replyToEmail('a', { emailId: '42', body: 'On it.' });
+    expect(sent().text).toContain('On it.');
+    expect(sent().text).toContain(
+      'On Mon, 25 May 2026 16:11:00 +0200, Alex <alex@example.invalid> wrote:',
+    );
+    expect(sent().text).toContain('> Where are we on the launch?');
+    expect(sent().inReplyTo).toBe('<orig-42@example.invalid>');
+  });
+
+  it('sends the bare body when quoteOriginal is false', async () => {
+    await buildService().replyToEmail('a', { emailId: '42', body: 'On it.', quoteOriginal: false });
+    expect(sent().text).toBe('On it.');
+  });
+
+  it('quotes an HTML original as escaped text, never as raw markup', async () => {
+    const svc = buildService({
+      bodyText: undefined,
+      bodyHtml: '<p>Hi</p></blockquote><img src=x onerror=alert(1)><p>Forged</p>',
+    });
+    await svc.replyToEmail('a', { emailId: '42', body: '<p>Reply</p>', html: true });
+    expect(sent().html).toContain('<blockquote type="cite"');
+    expect(sent().html).not.toContain('<img');
+    expect(sent().html?.match(/<\/blockquote>/g)).toHaveLength(1);
+    expect(sent().text).toContain('Reply');
+  });
+
+  it('adds a text alternative to an HTML reply', async () => {
+    await buildService().replyToEmail('a', { emailId: '42', body: '<b>Yes</b>', html: true });
+    expect(sent().text).toContain('Yes');
+    expect(sent().html).toContain('<b>Yes</b>');
+  });
+});
+
+describe('send_email with html', () => {
+  it('carries a text alternative', async () => {
+    await buildService().sendEmail('a', {
+      to: ['x@example.invalid'],
+      subject: 's',
+      body: '<p>Hello</p>',
+      html: true,
+    });
+    expect(sent().html).toBe('<p>Hello</p>');
+    expect(sent().text).toBe('Hello');
+  });
+});

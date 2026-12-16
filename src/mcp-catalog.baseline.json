@@ -2526,6 +2526,11 @@
               "description": "Mailbox where the original email is",
               "type": "string"
             },
+            "quoteOriginal": {
+              "default": true,
+              "description": "Quote the original message below the reply",
+              "type": "boolean"
+            },
             "replyAll": {
               "default": false,
               "description": "Reply to all recipients",
@@ -7127,6 +7132,11 @@
               "description": "Mailbox where the original email is",
               "type": "string"
             },
+            "quoteOriginal": {
+              "default": true,
+              "description": "Quote the original message below the reply",
+              "type": "boolean"
+            },
             "replyAll": {
               "default": false,
               "description": "Reply to all recipients",
@@ -8707,6 +8717,11 @@
               "default": "INBOX",
               "description": "Mailbox where the original email is",
               "type": "string"
+            },
+            "quoteOriginal": {
+              "default": true,
+              "description": "Quote the original message below the reply",
+              "type": "boolean"
             },
             "replyAll": {
               "default": false,

@@ -8,6 +8,14 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ## [Unreleased]
 
+### Added
+
+- Replies now quote the original message below your text, like a normal mail app (turn off with `quoteOriginal=false`). An HTML original is quoted as plain escaped text, never as live markup.
+
+### Changed
+
+- HTML mail (send, reply, send draft) now also carries a plain-text version, so text-only readers and spam filters see readable content.
+
 ## [0.3.7] — 2026-12-16
 
 ### Added
