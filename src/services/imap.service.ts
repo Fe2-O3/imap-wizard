@@ -44,6 +44,7 @@ import { BULK_HEADER_FIELDS, classifyBulk, parseHeaderBlock } from '../utils/bul
 import { imapCommand, isConnectivityError } from '../utils/imap-error.js';
 import { sanitizeInline } from '../utils/sanitize-text.js';
 import { refusedFileName, safeFileName } from '../utils/save-file.js';
+import { isStubPlain } from '../utils/stub-plain.js';
 import { assertUid, assertUidPresent, parseUid, presentUids } from '../utils/uid.js';
 import type { ReconnectEvent } from './event-bus.js';
 import eventBus from './event-bus.js';
@@ -444,9 +445,6 @@ function textPartsIn(
  * it is judged on the whole group's size and loses the first slot to a much
  * larger HTML sibling. Both groups are still downloaded.
  */
-const STUB_PLAIN_MAX_BYTES = 200;
-const STUB_PLAIN_RATIO = 5;
-
 /** Most text parts downloaded for one subtype group, and the most bytes kept from them. */
 export const MAX_PARTS_PER_GROUP = 20;
 export const MAX_GROUP_BYTES = 5_000_000;
@@ -467,11 +465,7 @@ export function selectBodyGroups(parts: TextPart[]): { first: TextPart[]; second
   if (plain.length === 0) return { first: html, second: [] };
 
   const plainBytes = groupBytes(plain);
-  if (
-    html.length > 0 &&
-    plainBytes < STUB_PLAIN_MAX_BYTES &&
-    groupBytes(html) > plainBytes * STUB_PLAIN_RATIO
-  ) {
+  if (html.length > 0 && isStubPlain(plainBytes, groupBytes(html))) {
     return { first: html, second: plain };
   }
   return { first: plain, second: html };

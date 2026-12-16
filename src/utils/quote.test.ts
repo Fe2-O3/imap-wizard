@@ -140,3 +140,30 @@ describe('quoteOriginalAsHtml', () => {
     expect(out.match(/<\/blockquote>/g)).toHaveLength(1);
   });
 });
+
+describe('quoting when the plain part is a stub', () => {
+  const html = `<p>${'Real content. '.repeat(40)}</p>`;
+  const stub = makeEmail({
+    bodyText: 'This message requires an HTML-capable reader.',
+    bodyHtml: html,
+  });
+
+  it('quotes the HTML as text in a plain reply', () => {
+    const out = quoteOriginalAsText(stub);
+    expect(out).toContain('> Real content.');
+    expect(out).not.toContain('HTML-capable');
+  });
+
+  it('quotes the HTML as text in an HTML reply', () => {
+    const out = quoteOriginalAsHtml(stub);
+    expect(out).toContain('Real content.');
+    expect(out).not.toContain('HTML-capable');
+  });
+
+  it('still quotes a short plain part when the HTML is not much larger', () => {
+    const out = quoteOriginalAsText(
+      makeEmail({ bodyText: 'Short note.', bodyHtml: '<p>Short note.</p>' }),
+    );
+    expect(out).toContain('> Short note.');
+  });
+});

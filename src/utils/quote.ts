@@ -14,6 +14,7 @@
 import { sanitizeTemplateVariable } from '../safety/validation.js';
 import type { Email, EmailAddress } from '../types/index.js';
 import { stripHtml } from './html.js';
+import { isStubPlain } from './stub-plain.js';
 
 /**
  * Every character a renderer might treat as a line break: CRLF, lone CR,
@@ -35,6 +36,19 @@ function oneLine(value: string): string {
   return value.replace(LINE_BREAK_RE, ' ').trim();
 }
 
+/**
+ * The text to quote: the plain part, unless it is a stub ("requires an
+ * HTML-capable reader") beside real HTML, in which case the HTML as text.
+ */
+function originalAsText(original: Email): string {
+  const { bodyText, bodyHtml } = original;
+  if (bodyText === undefined) return bodyHtml ? stripHtml(bodyHtml) : '';
+  if (bodyHtml && isStubPlain(Buffer.byteLength(bodyText), Buffer.byteLength(bodyHtml))) {
+    return stripHtml(bodyHtml);
+  }
+  return bodyText;
+}
+
 function formatSender(addr: EmailAddress): string {
   return addr.name ? `${oneLine(addr.name)} <${oneLine(addr.address)}>` : oneLine(addr.address);
 }
@@ -48,7 +62,7 @@ function formatSender(addr: EmailAddress): string {
  */
 export function quoteOriginalAsText(original: Email): string {
   const attribution = `On ${oneLine(original.date)}, ${formatSender(original.from)} wrote:`;
-  const body = original.bodyText ?? (original.bodyHtml ? stripHtml(original.bodyHtml) : '');
+  const body = originalAsText(original);
   // Normalize every line-break variant to "\n" first — a lone CR or a
   // Unicode line separator would otherwise survive .split('\n') as part of
   // what this treats as a single "line", reaching the output unquoted.
@@ -74,8 +88,7 @@ export function quoteOriginalAsText(original: Email): string {
 export function quoteOriginalAsHtml(original: Email): string {
   const esc = (s: string) => sanitizeTemplateVariable(s, true);
   const attribution = `On ${esc(oneLine(original.date))}, ${esc(formatSender(original.from))} wrote:`;
-  const plainOriginal =
-    original.bodyText ?? (original.bodyHtml ? stripHtml(original.bodyHtml) : '');
+  const plainOriginal = originalAsText(original);
   const inner = plainOriginal
     ? `<pre style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(plainOriginal)}</pre>`
     : '';
