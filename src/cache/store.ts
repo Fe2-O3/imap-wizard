@@ -20,10 +20,36 @@ import { MIGRATIONS, SCHEMA_SQL, SCHEMA_VERSION } from './schema.js';
 // experimental" notice the moment node:sqlite loads, and a static import loads
 // it before any code runs, so main.ts could never filter the notice out
 // (see quiet-warnings.ts). require runs in order, after that filter is set.
-const { DatabaseSync } = createRequire(import.meta.url)(
-  'node:sqlite',
-) as typeof import('node:sqlite');
+//
+// Loaded on first use, not when this file loads: node:sqlite exists only from
+// Node 22.13. On an older Node the server must still start and serve every
+// tool live, with the cache off and a plain reason in the log.
 type DatabaseSync = DatabaseSyncType;
+let sqlite: typeof import('node:sqlite') | undefined;
+
+/** Minimum Node for the local cache. Keep in step with package.json engines. */
+export const CACHE_MIN_NODE = '22.13.0';
+
+/** @internal Exported for testing. */
+export function loadSqlite(load?: (id: string) => unknown): typeof import('node:sqlite') {
+  if (sqlite && !load) return sqlite;
+  try {
+    const loaded = (load ?? createRequire(import.meta.url))(
+      'node:sqlite',
+    ) as typeof import('node:sqlite');
+    if (!load) sqlite = loaded;
+    return loaded;
+  } catch (err) {
+    const code = (err as { code?: unknown }).code;
+    if (code === 'ERR_UNKNOWN_BUILTIN_MODULE') {
+      throw new Error(
+        `The local cache needs Node ${CACHE_MIN_NODE} or newer, and this is Node ${process.versions.node}. ` +
+          'Mail still works, read live from the server. Update Node to turn the cache on.',
+      );
+    }
+    throw err;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -240,7 +266,7 @@ export default class CacheStore {
   private openDb(dbPath: string): void {
     // `timeout` sets busy_timeout, so concurrent readers wait rather than
     // failing immediately with SQLITE_BUSY.
-    this.db = new DatabaseSync(dbPath, { timeout: 5000 });
+    this.db = new (loadSqlite().DatabaseSync)(dbPath, { timeout: 5000 });
     try {
       // WAL lets readers proceed during a write — important because sync runs in
       // the background while tool calls read. NORMAL trades an fsync per commit
