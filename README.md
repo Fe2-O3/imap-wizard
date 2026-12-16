@@ -2,14 +2,14 @@
 
 # IMAP Wizard
 
-<img src="docs/assets/banner.svg" alt="IMAP Wizard: email MCP server with 61 tools plus an opt-in verification tool, 1571 tests green, 20 upstream bugs fixed" width="100%">
+<img src="docs/assets/banner.svg" alt="IMAP Wizard: email MCP server with 61 tools plus an opt-in verification tool, 1637 tests green, 20 upstream bugs fixed" width="100%">
 
 **Let your AI assistant read, search, send and sort your email over plain IMAP and SMTP.**
 
 [![release](https://img.shields.io/github/v/release/Fe2-O3/imap-wizard?label=release&color=8B5CF6&style=flat-square)](https://github.com/Fe2-O3/imap-wizard/releases)
 [![npm](https://img.shields.io/npm/v/imap-wizard?color=CB3837&style=flat-square&logo=npm)](https://www.npmjs.com/package/imap-wizard)
 [![License: LGPL v3](https://img.shields.io/badge/License-LGPL%20v3-blue.svg?style=flat-square)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-1571%20passing-22c55e?style=flat-square)](#development)
+[![tests](https://img.shields.io/badge/tests-1637%20passing-22c55e?style=flat-square)](#development)
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13+-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 
 <a href="#quick-start">Quick start</a> ·
@@ -112,8 +112,10 @@ Now ask your assistant: *"What's unread in my inbox?"*
 </details>
 
 > [!NOTE]
-> Config is stored in `~/.config/email-mcp/`. The folder name is kept from
-> upstream, so an existing email-mcp setup keeps working unchanged.
+> Config is stored in `~/.config/email-mcp/`, and the server reports its name
+> to AI clients as `email-mcp`. Both names are kept from upstream, so an
+> existing email-mcp setup and its client entries keep working unchanged. The
+> package and the command are `imap-wizard`.
 
 ---
 
@@ -655,7 +657,7 @@ request bodies. See the [CHANGELOG](CHANGELOG.md).
 pnpm install
 pnpm check             # Biome lint and format
 pnpm typecheck
-pnpm test              # unit tests (1571 across 130 files)
+pnpm test              # unit tests (1637 across 133 files)
 pnpm test:integration  # against a throwaway GreenMail server (needs Docker)
 pnpm smoke             # every tool against a real configured account
 ```
