@@ -65,7 +65,7 @@ export function decodeEncodedWords(value: string): string {
     // Gather the run of adjacent words that share a charset.
     const charset = first[1].replace(/\*.*$/, '');
     let end = start + first[0].length;
-    let bytes = wordBytes(first[2], first[3]);
+    const pieces = [wordBytes(first[2], first[3])];
     let j = i + 1;
     while (j < matches.length) {
       const next = matches[j];
@@ -76,12 +76,12 @@ export function decodeEncodedWords(value: string): string {
       ) {
         break;
       }
-      bytes = Buffer.concat([bytes, wordBytes(next[2], next[3])]);
+      pieces.push(wordBytes(next[2], next[3]));
       end = (next.index ?? 0) + next[0].length;
       j += 1;
     }
 
-    const decoded = decodeBytes(bytes, charset);
+    const decoded = decodeBytes(Buffer.concat(pieces), charset);
     out += decoded === undefined ? value.slice(start, end) : decoded;
     cursor = end;
     i = j;

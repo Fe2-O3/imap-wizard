@@ -43,3 +43,15 @@ describe('decodeEncodedWords (RFC 2047)', () => {
     expect(decodeEncodedWords('=?UTF-8?Q?a=0D=0Ab?=')).toBe('a b');
   });
 });
+
+describe('decodeEncodedWords on a huge header', () => {
+  it('joins thousands of adjacent words with one concat, not one per word', () => {
+    const word = '=?UTF-8?B?QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=?=';
+    const concat = vi.spyOn(Buffer, 'concat');
+    const out = decodeEncodedWords(Array(5000).fill(word).join(' '));
+    const calls = concat.mock.calls.length;
+    concat.mockRestore();
+    expect(out).toBe('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(5000));
+    expect(calls).toBeLessThanOrEqual(2);
+  });
+});
