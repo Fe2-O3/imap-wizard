@@ -7,6 +7,7 @@
  */
 
 import type { BulkKind, BulkSignal } from '../types/index.js';
+import { decodeEncodedWords } from './encoded-words.js';
 
 /**
  * Header fields worth fetching for classification. Kept deliberately short:
@@ -55,7 +56,8 @@ export function parseHeaderBlock(raw: string): Record<string, string> {
         }
         return [
           line.slice(0, colonIndex).trim().toLowerCase(),
-          line.slice(colonIndex + 1).trim(),
+          // After unfolding: one encoded word may span continuation lines.
+          decodeEncodedWords(line.slice(colonIndex + 1).trim()),
         ] as const;
       })
       .filter((entry): entry is readonly [string, string] => entry !== null),

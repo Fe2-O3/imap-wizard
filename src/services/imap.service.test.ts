@@ -507,6 +507,29 @@ describe('ImapService', () => {
       expect(outerDrained).toBe(true);
     });
 
+    it('converts a non-UTF-8 calendar part using the charset the download reports', async () => {
+      client.fetch.mockImplementationOnce(() =>
+        (async function* structure() {
+          yield {
+            uid: 7,
+            bodyStructure: { part: '1', type: 'text/calendar', size: 80 },
+          };
+        })(),
+      );
+      // ImapFlow converts text/plain and text/html only; a calendar part keeps
+      // its original bytes, with the declared charset in meta.
+      client.download.mockResolvedValue({
+        meta: { charset: 'iso-8859-1' },
+        content: (async function* gen() {
+          yield Buffer.from('BEGIN:VCALENDAR\r\nSUMMARY:Caf\xe9\r\nEND:VCALENDAR', 'latin1');
+        })(),
+      });
+
+      const parts = await service.getCalendarParts('test', 'INBOX', '7');
+
+      expect(parts[0]).toContain('SUMMARY:Café');
+    });
+
     it('returns decoded ICS text for a base64 calendar part', async () => {
       const ics = 'BEGIN:VCALENDAR\r\nSUMMARY:Review\r\nEND:VCALENDAR';
 

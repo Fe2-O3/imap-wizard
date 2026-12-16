@@ -3482,7 +3482,17 @@ export default class ImapService {
           chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         }
         if (chunks.length > 0) {
-          icsContents.push(Buffer.concat(chunks).toString('utf-8'));
+          // ImapFlow converts the charset of text/plain and text/html only, so a
+          // Latin-1 calendar part would be mojibake under a blind utf-8 read.
+          // The declared charset rides along in the download meta.
+          const raw = Buffer.concat(chunks);
+          const charset = (part.meta as { charset?: string } | undefined)?.charset ?? 'utf-8';
+          try {
+            icsContents.push(new TextDecoder(charset).decode(raw));
+          } catch {
+            // Unknown charset label: utf-8 is the least-wrong fallback.
+            icsContents.push(raw.toString('utf-8'));
+          }
         }
       }
 

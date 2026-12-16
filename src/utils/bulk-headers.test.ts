@@ -1,6 +1,16 @@
 import { classifyBulk, formatBulk, parseHeaderBlock } from './bulk-headers.js';
 
 describe('parseHeaderBlock', () => {
+  // Header values arrive as sent, so a non-ASCII value is an RFC 2047 encoded
+  // word. Left raw, a header rule on it never matches and get_email shows gibberish.
+  it('decodes RFC 2047 encoded words, including across a folded line', () => {
+    const result = parseHeaderBlock(
+      'Thread-Topic: =?UTF-8?B?UsOpc3Vtw6k=?=\r\nX-Note: =?UTF-8?Q?caf=C3?=\r\n =?UTF-8?Q?=A9?= ok',
+    );
+    expect(result['thread-topic']).toBe('Résumé');
+    expect(result['x-note']).toBe('café ok');
+  });
+
   it('parses simple headers with lowercased keys', () => {
     const result = parseHeaderBlock('Subject: Hello\r\nList-Id: <news.example.com>');
 
