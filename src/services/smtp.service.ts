@@ -12,7 +12,7 @@ import { redactedError, sentCredentials } from '../connections/credential-redact
 import type { IConnectionManager } from '../connections/types.js';
 import { mcpLog } from '../logging.js';
 import type RateLimiter from '../safety/rate-limiter.js';
-import { sanitizeTemplateVariable } from '../safety/validation.js';
+import { MAX_EMAIL_BODY_LENGTH, sanitizeTemplateVariable } from '../safety/validation.js';
 import type { AccountConfig, DryRunPlan, SendResult } from '../types/index.js';
 import { stripHtml } from '../utils/html.js';
 import { quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
@@ -329,12 +329,15 @@ export default class SmtpService {
     // quote it as escaped text (see utils/quote.ts), never as raw markup. For an
     // HTML reply the text alternative is derived from the quoted HTML.
     const includeQuote = options.quoteOriginal !== false;
+    // The quote shares the body size limit with the reply, so a huge original cannot
+    // push the message past what a reply body is allowed to be.
+    const quoteBudget = Math.max(0, MAX_EMAIL_BODY_LENGTH - options.body.length);
     const htmlBody = options.html
-      ? options.body + (includeQuote ? quoteOriginalAsHtml(original) : '')
+      ? options.body + (includeQuote ? quoteOriginalAsHtml(original, quoteBudget) : '')
       : undefined;
     const textBody = options.html
       ? undefined
-      : options.body + (includeQuote ? quoteOriginalAsText(original) : '');
+      : options.body + (includeQuote ? quoteOriginalAsText(original, quoteBudget) : '');
 
     const mailOptions = {
       from: account.fullName ? { name: account.fullName, address: account.email } : account.email,

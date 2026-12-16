@@ -7,6 +7,7 @@
  * Ported from codefuturist/email-mcp d2bdf40 and 44a0364.
  */
 
+import { MAX_EMAIL_BODY_LENGTH } from '../safety/validation.js';
 import SmtpService from './smtp.service.js';
 
 const sendMail = vi.fn().mockResolvedValue({ messageId: '<sent@example.invalid>' });
@@ -133,5 +134,23 @@ describe('inline images', () => {
     const [att] = sent().attachments as unknown as Array<Record<string, unknown>>;
     expect(att?.cid).toBeUndefined();
     expect(att?.contentDisposition).toBeUndefined();
+  });
+});
+
+describe('reply quote size', () => {
+  it('keeps body plus quote within the body limit, ending the quote with a marker', async () => {
+    const reply = 'r'.repeat(1000);
+    const svc = buildService({ bodyText: 'x'.repeat(MAX_EMAIL_BODY_LENGTH) });
+    await svc.replyToEmail('a', { emailId: '42', body: reply });
+    expect(sent().text.length).toBeLessThanOrEqual(MAX_EMAIL_BODY_LENGTH);
+    expect(sent().text.startsWith(reply)).toBe(true);
+    expect(sent().text).toContain('[quote truncated]');
+  });
+
+  it('applies the same limit to an HTML reply', async () => {
+    const svc = buildService({ bodyText: '<&>'.repeat(MAX_EMAIL_BODY_LENGTH / 3) });
+    await svc.replyToEmail('a', { emailId: '42', body: '<p>Hi</p>', html: true });
+    expect(sent().html.length).toBeLessThanOrEqual(MAX_EMAIL_BODY_LENGTH);
+    expect(sent().html).toContain('[quote truncated]');
   });
 });

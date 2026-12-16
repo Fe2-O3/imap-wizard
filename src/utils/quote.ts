@@ -49,6 +49,27 @@ function originalAsText(original: Email): string {
   return bodyText;
 }
 
+/** Appended to the quoted text when it was cut to fit the size limit. */
+export const QUOTE_TRUNCATED_MARKER = '[quote truncated]';
+
+/**
+ * Cut `source` until `render(source)` is at most `maxChars` long, ending it
+ * with a marker. Returns '' when nothing fits. `render` only ever grows with
+ * its input, so shrinking by the overshoot ratio converges in a few steps.
+ */
+function fitQuote(source: string, render: (text: string) => string, maxChars?: number): string {
+  const whole = render(source);
+  if (maxChars === undefined || whole.length <= maxChars) return whole;
+  let keep = Math.min(source.length, maxChars);
+  while (keep > 0) {
+    const out = render(`${source.slice(0, keep)}\n${QUOTE_TRUNCATED_MARKER}`);
+    if (out.length <= maxChars) return out;
+    keep = Math.min(keep - 1, Math.floor((keep * maxChars) / out.length));
+  }
+  const bare = render(QUOTE_TRUNCATED_MARKER);
+  return bare.length <= maxChars ? bare : '';
+}
+
 function formatSender(addr: EmailAddress): string {
   return addr.name ? `${oneLine(addr.name)} <${oneLine(addr.address)}>` : oneLine(addr.address);
 }
@@ -60,18 +81,24 @@ function formatSender(addr: EmailAddress): string {
  *     > line 1
  *     > line 2
  */
-export function quoteOriginalAsText(original: Email): string {
+export function quoteOriginalAsText(original: Email, maxChars?: number): string {
   const attribution = `On ${oneLine(original.date)}, ${formatSender(original.from)} wrote:`;
-  const body = originalAsText(original);
+  const originalText = originalAsText(original);
   // Normalize every line-break variant to "\n" first — a lone CR or a
   // Unicode line separator would otherwise survive .split('\n') as part of
   // what this treats as a single "line", reaching the output unquoted.
-  const quoted = body
-    .replace(LINE_BREAK_RE, '\n')
-    .split('\n')
-    .map((line) => (line.trim() ? `> ${line}` : '>'))
-    .join('\n');
-  return `\n\n${attribution}\n${quoted}`;
+  return fitQuote(
+    originalText,
+    (body) => {
+      const quoted = body
+        .replace(LINE_BREAK_RE, '\n')
+        .split('\n')
+        .map((line) => (line.trim() ? `> ${line}` : '>'))
+        .join('\n');
+      return `\n\n${attribution}\n${quoted}`;
+    },
+    maxChars,
+  );
 }
 
 /**
@@ -85,15 +112,21 @@ export function quoteOriginalAsText(original: Email): string {
  * content. stripHtml first, same as the plain-text path, trades the
  * original's own formatting for that guarantee.
  */
-export function quoteOriginalAsHtml(original: Email): string {
+export function quoteOriginalAsHtml(original: Email, maxChars?: number): string {
   const esc = (s: string) => sanitizeTemplateVariable(s, true);
   const attribution = `On ${esc(oneLine(original.date))}, ${esc(formatSender(original.from))} wrote:`;
   const plainOriginal = originalAsText(original);
-  const inner = plainOriginal
-    ? `<pre style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(plainOriginal)}</pre>`
-    : '';
-  return (
-    `<br><br>${attribution}<br>` +
-    `<blockquote type="cite" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${inner}</blockquote>`
+  return fitQuote(
+    plainOriginal,
+    (text) => {
+      const inner = text
+        ? `<pre style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(text)}</pre>`
+        : '';
+      return (
+        `<br><br>${attribution}<br>` +
+        `<blockquote type="cite" style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex">${inner}</blockquote>`
+      );
+    },
+    maxChars,
   );
 }

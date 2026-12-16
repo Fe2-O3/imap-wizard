@@ -167,3 +167,22 @@ describe('quoting when the plain part is a stub', () => {
     expect(out).toContain('> Short note.');
   });
 });
+
+describe('quote size cap', () => {
+  it('leaves a quote that fits untouched', () => {
+    expect(quoteOriginalAsText(makeEmail(), 10_000)).toBe(quoteOriginalAsText(makeEmail()));
+  });
+
+  it('cuts a long quote to the cap and marks it', () => {
+    const long = makeEmail({ bodyText: 'line of text\n'.repeat(1000) });
+    const out = quoteOriginalAsText(long, 500);
+    expect(out.length).toBeLessThanOrEqual(500);
+    expect(out).toContain('> [quote truncated]');
+    expect(out).toContain('wrote:');
+  });
+
+  it('drops the quote when not even the marker fits', () => {
+    expect(quoteOriginalAsText(makeEmail(), 5)).toBe('');
+    expect(quoteOriginalAsHtml(makeEmail(), 0)).toBe('');
+  });
+});
