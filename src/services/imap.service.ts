@@ -398,6 +398,10 @@ function textPartsIn(
   const effectivePath = (bs.part as string | undefined) ?? partPath;
   const found: TextPart[] = [];
 
+  // An attached or embedded message (a forward-as-attachment, a bounce's original) is
+  // not this message's body, and neither is anything nested under an attachment.
+  if (bs.disposition === 'attachment' || splitMimeType(bs.type).subtype === 'rfc822') return [];
+
   if (Array.isArray(bs.childNodes)) {
     bs.childNodes.forEach((child, i) => {
       const childPath = effectivePath ? `${effectivePath}.${i + 1}` : String(i + 1);

@@ -116,3 +116,52 @@ describe('getEmail caps the text parts it downloads', () => {
     expect(email.bodyIncomplete).toBe(true);
   });
 });
+
+describe('getEmail ignores text inside attached messages', () => {
+  const forwarded = {
+    type: 'multipart/mixed',
+    childNodes: [
+      { part: '1', type: 'text/plain', size: 20 },
+      {
+        part: '2',
+        type: 'message/rfc822',
+        size: 500,
+        disposition: 'attachment',
+        childNodes: [
+          { part: '2.1', type: 'text/plain', size: 30 },
+          { part: '2.2', type: 'text/html', size: 60 },
+        ],
+      },
+    ],
+  };
+
+  it('reads only the outer body of a forwarded-as-attachment message', async () => {
+    const { service, client } = buildService(forwarded, {
+      '1': 'See attached.',
+      '2.1': 'ORIGINAL TEXT',
+      '2.2': '<p>ORIGINAL HTML</p>',
+    });
+    const email = await service.getEmail('test', '42', 'INBOX');
+    expect(email.bodyText).toBe('See attached.');
+    expect(email.bodyHtml).toBeUndefined();
+    expect(client.download.mock.calls.map((c) => c[1])).toEqual(['1']);
+  });
+
+  it('skips an embedded message/rfc822 even without an attachment disposition', async () => {
+    const structure = {
+      type: 'multipart/mixed',
+      childNodes: [
+        { part: '1', type: 'text/plain', size: 20 },
+        {
+          part: '2',
+          type: 'message/rfc822',
+          size: 500,
+          childNodes: [{ part: '2.1', type: 'text/plain', size: 30 }],
+        },
+      ],
+    };
+    const { service } = buildService(structure, { '1': 'Outer.', '2.1': 'Inner.' });
+    const email = await service.getEmail('test', '42', 'INBOX');
+    expect(email.bodyText).toBe('Outer.');
+  });
+});
