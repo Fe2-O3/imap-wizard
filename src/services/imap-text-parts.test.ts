@@ -84,3 +84,35 @@ describe('getEmail reads every text part', () => {
     expect(email.bodyIncomplete).toBe(true);
   });
 });
+
+describe('getEmail caps the text parts it downloads', () => {
+  it('downloads at most 20 parts of a group and flags the body incomplete', async () => {
+    const childNodes = Array.from({ length: 500 }, (_, i) => ({
+      part: String(i + 1),
+      type: 'text/plain',
+      size: 5,
+    }));
+    const parts = Object.fromEntries(childNodes.map((c) => [c.part, `p${c.part}`]));
+    const { service, client } = buildService({ type: 'multipart/mixed', childNodes }, parts);
+    const email = await service.getEmail('test', '42', 'INBOX');
+    expect(client.download).toHaveBeenCalledTimes(20);
+    expect(email.bodyText?.startsWith('p1\n\np2')).toBe(true);
+    expect(email.bodyIncomplete).toBe(true);
+  });
+
+  it('stops downloading once the byte budget is spent', async () => {
+    const childNodes = [1, 2, 3, 4].map((n) => ({
+      part: String(n),
+      type: 'text/plain',
+      size: 3_000_000,
+    }));
+    const big = 'x'.repeat(3_000_000);
+    const { service, client } = buildService(
+      { type: 'multipart/mixed', childNodes },
+      { '1': big, '2': big, '3': big, '4': big },
+    );
+    const email = await service.getEmail('test', '42', 'INBOX');
+    expect(client.download).toHaveBeenCalledTimes(2);
+    expect(email.bodyIncomplete).toBe(true);
+  });
+});

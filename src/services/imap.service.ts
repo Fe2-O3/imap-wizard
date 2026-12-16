@@ -443,6 +443,10 @@ function textPartsIn(
 const STUB_PLAIN_MAX_BYTES = 200;
 const STUB_PLAIN_RATIO = 5;
 
+/** Most text parts downloaded for one subtype group, and the most bytes kept from them. */
+export const MAX_PARTS_PER_GROUP = 20;
+export const MAX_GROUP_BYTES = 5_000_000;
+
 function groupBytes(parts: TextPart[]): number {
   return parts.reduce((sum, p) => sum + p.size, 0);
 }
@@ -544,12 +548,24 @@ export async function fetchBodyBundle(
   const downloadGroup = async (group: TextPart[]): Promise<void> => {
     if (group.length === 0) return;
     const pieces: string[] = [];
+    let collected = 0;
+    // A crafted message can carry thousands of tiny text parts; each one is a
+    // round trip made while the mailbox lock is held. Cap the parts and the
+    // bytes, and say the body is incomplete (see bodyIncomplete).
+    if (group.length > MAX_PARTS_PER_GROUP) complete = false;
     // eslint-disable-next-line no-restricted-syntax
-    for (const target of group) {
+    for (const target of group.slice(0, MAX_PARTS_PER_GROUP)) {
+      if (collected >= MAX_GROUP_BYTES) {
+        complete = false;
+        break;
+      }
       // eslint-disable-next-line no-await-in-loop
       const decoded = await downloadPart(target);
       if (decoded === undefined) complete = false;
-      else pieces.push(decoded);
+      else {
+        collected += Buffer.byteLength(decoded, 'utf-8');
+        pieces.push(decoded);
+      }
     }
     if (pieces.length === 0) return;
     const joined = pieces.join('\n\n');
