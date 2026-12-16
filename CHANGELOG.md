@@ -14,6 +14,10 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 - Inline images: an attachment on `send_email` or `reply_email` can have a `cid`, and an HTML body shows it with `<img src="cid:...">`. The usual file-path rules and size limit still apply.
 - `list_emails` and `search_emails` can show a short preview of each message with `preview=true`. It is off by default, so lists stay short and cheap.
 
+### Fixed
+
+- Reading a message now shows every text part, so a note split around an inline image is no longer cut after the first piece.
+
 ### Changed
 
 - HTML mail (send, reply, send draft) now also carries a plain-text version, so text-only readers and spam filters see readable content.

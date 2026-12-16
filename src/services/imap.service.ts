@@ -425,35 +425,52 @@ function textPartsIn(
 }
 
 /**
- * Choose which text part to download for an email's body, or `undefined` to
- * skip the extra round trip and use the body already parsed from `source`.
+ * Choose which text parts to download for an email's body, in fetch order.
  *
- * `parts` is in document order and excludes attachments.
+ * `parts` is in document order and excludes attachments. Every sibling of one
+ * subtype is returned together, because multipart/mixed splits running text
+ * across several: Apple Mail puts a note either side of an inline photo, and a
+ * digest carries one part per message. Keeping only the first drops the rest.
+ * (Ported from codefuturist/email-mcp f9977eb.)
  *
- * Prefers `text/plain`: it is far cheaper in agent context-window terms, which
- * `docs/performance-roadmap.md` identifies as the real constraint.
- *
- * The exception is the stub plain part — a few dozen bytes of "This message
- * requires an HTML-capable reader" shipped next to the real content in HTML.
- * Taking it literally makes the model report the placeholder as the email, so
- * an implausibly small plain part loses to a much larger HTML sibling.
+ * Plain goes first: it is far cheaper in agent context-window terms, which
+ * `docs/performance-roadmap.md` identifies as the real constraint. The
+ * exception is the stub plain group, a few dozen bytes of "This message
+ * requires an HTML-capable reader" shipped next to the real content in HTML;
+ * it is judged on the whole group's size and loses the first slot to a much
+ * larger HTML sibling. Both groups are still downloaded.
  */
 const STUB_PLAIN_MAX_BYTES = 200;
 const STUB_PLAIN_RATIO = 5;
 
-function selectBodyPart(parts: TextPart[]): TextPart | undefined {
-  const plain = parts.find((p) => p.subtype === 'plain');
-  const html = parts.find((p) => p.subtype === 'html');
+function groupBytes(parts: TextPart[]): number {
+  return parts.reduce((sum, p) => sum + p.size, 0);
+}
 
-  if (!plain) return html ?? parts[0];
-  if (html && plain.size < STUB_PLAIN_MAX_BYTES && html.size > plain.size * STUB_PLAIN_RATIO) {
-    return html;
+export function selectBodyGroups(parts: TextPart[]): { first: TextPart[]; second: TextPart[] } {
+  const plain = parts.filter((p) => p.subtype === 'plain');
+  const html = parts.filter((p) => p.subtype === 'html');
+
+  // A lone text part of another subtype (text/enriched...) is still the
+  // closest thing to a readable body.
+  if (plain.length === 0 && html.length === 0) {
+    return { first: parts.slice(0, 1), second: [] };
   }
-  return plain;
+  if (plain.length === 0) return { first: html, second: [] };
+
+  const plainBytes = groupBytes(plain);
+  if (
+    html.length > 0 &&
+    plainBytes < STUB_PLAIN_MAX_BYTES &&
+    groupBytes(html) > plainBytes * STUB_PLAIN_RATIO
+  ) {
+    return { first: html, second: plain };
+  }
+  return { first: plain, second: html };
 }
 
 /** Bump when body extraction or decoding changes, so cached bodies from the old logic miss. */
-export const BODY_EXTRACTOR_VERSION = 1;
+export const BODY_EXTRACTOR_VERSION = 2;
 
 /** Bodies larger than this are never cached: truncating would diverge from the live answer. */
 export const MAX_CACHED_BODY_BYTES = 256 * 1024;
@@ -497,10 +514,7 @@ export async function fetchBodyBundle(
   // only one loses information the other carries: the plain part may be a
   // stub, the html part may be unreadable markup, and downstream consumers
   // cannot choose between them if they never see both.
-  const textParts = collectTextParts(msg.bodyStructure);
-  const plainPart = textParts.find((p) => p.subtype === 'plain');
-  const htmlPart = textParts.find((p) => p.subtype === 'html');
-  const chosen = selectBodyPart(textParts);
+  const { first, second } = selectBodyGroups(collectTextParts(msg.bodyStructure));
 
   const downloadPart = async (target: TextPart): Promise<string | undefined> => {
     try {
@@ -511,6 +525,8 @@ export async function fetchBodyBundle(
       for await (const chunk of part.content) {
         chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
       }
+      // format=flowed is already unwrapped by ImapFlow's download() for text/plain,
+      // so unwrapping again here would strip a second layer of space-stuffing.
       return Buffer.concat(chunks).toString('utf-8');
     } catch (err) {
       // A dropped connection is not "no body": fail the read (it may be served from the cache)
@@ -522,28 +538,29 @@ export async function fetchBodyBundle(
     }
   };
 
-  // The selected part is fetched first so single-part messages keep exactly
-  // one round trip; its subtype decides which slot receives the bytes. When an
-  // alternative sibling exists, fetch it too.
-  if (chosen) {
-    const decoded = await downloadPart(chosen);
-    if (decoded !== undefined) {
-      if (chosen.subtype === 'html') bodyHtml = decoded;
-      else bodyText = decoded;
-    } else {
-      complete = false;
+  // One group = every text part of one subtype, joined in document order with a
+  // blank line so the last word of one part stays off the first word of the next.
+  // Sequential on purpose: ImapFlow serialises commands on one connection.
+  const downloadGroup = async (group: TextPart[]): Promise<void> => {
+    if (group.length === 0) return;
+    const pieces: string[] = [];
+    // eslint-disable-next-line no-restricted-syntax
+    for (const target of group) {
+      // eslint-disable-next-line no-await-in-loop
+      const decoded = await downloadPart(target);
+      if (decoded === undefined) complete = false;
+      else pieces.push(decoded);
     }
-  }
-  const sibling = chosen === htmlPart ? plainPart : htmlPart;
-  if (sibling && sibling !== chosen) {
-    const decoded = await downloadPart(sibling);
-    if (decoded !== undefined) {
-      if (sibling.subtype === 'html') bodyHtml = decoded;
-      else bodyText = decoded;
-    } else {
-      complete = false;
-    }
-  }
+    if (pieces.length === 0) return;
+    const joined = pieces.join('\n\n');
+    if (group[0].subtype === 'html') bodyHtml = joined;
+    else bodyText = joined;
+  };
+
+  // The preferred group is fetched first so single-part messages keep exactly
+  // one round trip; an alternative sibling group is fetched after it.
+  await downloadGroup(first);
+  await downloadGroup(second);
 
   return {
     envelope: msg.envelope,
