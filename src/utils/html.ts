@@ -130,6 +130,11 @@ const INVISIBLE_PADDING = /\u200B|\u00AD|\u034F|\u2060|\uFEFF/g; // ZWSP, soft h
  */
 const JOINER_PADDING = /(?<![^\s])[\u200C\u200D]+(?=[\s\u200C\u200D]|$)|(?<=\s)[\u200C\u200D]+/g;
 
+/** Remove invisible padding characters (see INVISIBLE_PADDING, JOINER_PADDING). */
+export function removeInvisiblePadding(text: string): string {
+  return text.replace(INVISIBLE_PADDING, '').replace(JOINER_PADDING, '');
+}
+
 /**
  * Convert an HTML body to readable plain text.
  *
@@ -156,9 +161,7 @@ export function stripHtml(html: string): string {
     .replace(/<[^>]+>/g, '');
 
   return (
-    decodeEntities(withoutMarkup)
-      .replace(INVISIBLE_PADDING, '')
-      .replace(JOINER_PADDING, '')
+    removeInvisiblePadding(decodeEntities(withoutMarkup))
       // U+00A0 is the correct decoding of &nbsp;, but layout tables emit rows
       // of them. Treat it as ordinary whitespace here so those lines collapse;
       // one sitting inside a sentence ("10 CHF") is left as a single space.

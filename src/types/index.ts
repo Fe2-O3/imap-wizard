@@ -279,6 +279,8 @@ export interface EmailMeta {
   labels: string[];
   /** Set only for list or machine-generated mail; absent for personal mail. */
   bulk?: BulkSignal;
+  /** Short body excerpt. Present only when a listing was asked for `preview`. */
+  preview?: string;
 }
 
 export interface AttachmentMeta {

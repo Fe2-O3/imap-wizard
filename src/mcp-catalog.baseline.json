@@ -1960,6 +1960,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "seen": {
               "description": "Filter: true=read only, false=unread only",
               "type": "boolean"
@@ -2054,6 +2059,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {
@@ -2738,6 +2746,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
@@ -2833,6 +2846,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {
@@ -4652,6 +4668,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "seen": {
               "description": "Filter: true=read only, false=unread only",
               "type": "boolean"
@@ -4746,6 +4767,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {
@@ -5019,6 +5043,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
@@ -5114,6 +5143,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {
@@ -6733,6 +6765,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "seen": {
               "description": "Filter: true=read only, false=unread only",
               "type": "boolean"
@@ -6827,6 +6864,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {
@@ -7288,6 +7328,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
@@ -7383,6 +7428,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {
@@ -8430,6 +8478,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "seen": {
               "description": "Filter: true=read only, false=unread only",
               "type": "boolean"
@@ -8524,6 +8577,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {
@@ -8794,6 +8850,11 @@
               "minimum": 1,
               "type": "integer"
             },
+            "preview": {
+              "default": false,
+              "description": "Add a ~200 character body preview per message (off by default; costs tokens)",
+              "type": "boolean"
+            },
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
@@ -8889,6 +8950,9 @@
                     "type": "array"
                   },
                   "messageId": {
+                    "type": "string"
+                  },
+                  "preview": {
                     "type": "string"
                   },
                   "seen": {

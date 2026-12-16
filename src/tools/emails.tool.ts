@@ -43,7 +43,9 @@ function formatEmailMeta(email: EmailMeta): string {
   const bulk = formatBulk(email.bulk);
   const bulkStr = bulk ? `\n  ${bulk}` : '';
 
-  return `[${email.id}] ${flags} ${email.subject}\n  From: ${from} | ${email.date}${labelStr}${bulkStr}`;
+  const previewStr = email.preview ? `\n  ${email.preview}` : '';
+
+  return `[${email.id}] ${flags} ${email.subject}\n  From: ${from} | ${email.date}${labelStr}${bulkStr}${previewStr}`;
 }
 
 /** Removes quoted reply chains and signatures from plain text. */
@@ -150,6 +152,10 @@ export default function registerEmailsTools(
           .optional()
           .describe('Filter: true=has attachments, false=no attachments'),
         answered: z.boolean().optional().describe('Filter: true=replied, false=not yet replied'),
+        preview: z
+          .boolean()
+          .default(false)
+          .describe('Add a ~200 character body preview per message (off by default; costs tokens)'),
       }),
       outputSchema: emailListOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false },
@@ -169,6 +175,7 @@ export default function registerEmailsTools(
           hasAttachment: params.has_attachment,
           answered: params.answered,
           sort: params.sort,
+          preview: params.preview,
         });
 
         if (result.items.length === 0) {
@@ -581,6 +588,10 @@ export default function registerEmailsTools(
         larger_than: z.number().optional().describe('Minimum email size in KB'),
         smaller_than: z.number().optional().describe('Maximum email size in KB'),
         answered: z.boolean().optional().describe('Filter: true=replied, false=not replied'),
+        preview: z
+          .boolean()
+          .default(false)
+          .describe('Add a ~200 character body preview per message (off by default; costs tokens)'),
       }),
       outputSchema: emailListOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false },
@@ -597,6 +608,7 @@ export default function registerEmailsTools(
           smallerThan: params.smaller_than,
           answered: params.answered,
           sort: params.sort,
+          preview: params.preview,
         });
 
         if (result.items.length === 0) {

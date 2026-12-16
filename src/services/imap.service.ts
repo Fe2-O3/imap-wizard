@@ -39,6 +39,7 @@ import {
   parseAuthSignals,
   selectTrustedAuthResults,
 } from '../utils/auth-results.js';
+import { buildPreview, findPreviewPart, PREVIEW_PART_BYTES } from '../utils/body-preview.js';
 import { BULK_HEADER_FIELDS, classifyBulk, parseHeaderBlock } from '../utils/bulk-headers.js';
 import { imapCommand, isConnectivityError } from '../utils/imap-error.js';
 import { sanitizeInline } from '../utils/sanitize-text.js';
@@ -215,6 +216,59 @@ export function safeIsoDate(value: unknown): string | undefined {
   return safeDate(value)?.toISOString();
 }
 
+/** Decode the preview from an already-fetched body part, when one is present. */
+function previewFromMessage(msg: Record<string, unknown>): string | undefined {
+  const parts = msg.bodyParts as Map<string, Buffer> | undefined;
+  if (!parts) return undefined;
+  try {
+    const part = findPreviewPart(msg.bodyStructure);
+    const raw = part ? parts.get(part.key) : undefined;
+    const preview = part && raw ? buildPreview(raw, part) : undefined;
+    return preview ? sanitizeInline(preview) : undefined;
+  } catch {
+    // The body is sender-controlled; a preview is a convenience and must never
+    // fail the listing page it rides along with.
+    return undefined;
+  }
+}
+
+/**
+ * Fill in previews for the messages whose text sits at section 1.1. Needs its
+ * own fetch limited to those UIDs: asking for a section a message lacks fails
+ * the whole batch on Gmail, so 1.1 cannot ride on the first request.
+ */
+async function fetchNestedPreviews(
+  client: ImapFlow,
+  messages: Record<string, unknown>[],
+): Promise<void> {
+  const byUid = new Map<number, Record<string, unknown>>();
+  messages.forEach((msg) => {
+    if (typeof msg.uid === 'number' && findPreviewPart(msg.bodyStructure)?.key === '1.1') {
+      byUid.set(msg.uid, msg);
+    }
+  });
+  if (byUid.size === 0) return;
+  try {
+    // eslint-disable-next-line no-restricted-syntax
+    for await (const msg of client.fetch(
+      [...byUid.keys()].join(','),
+      { uid: true, bodyParts: [{ key: '1.1', start: 0, maxLength: PREVIEW_PART_BYTES }] },
+      { uid: true },
+    )) {
+      const target = byUid.get(msg.uid);
+      if (target) target.bodyParts = msg.bodyParts;
+    }
+  } catch (err) {
+    if (isConnectivityError(err)) throw err;
+    // Previews for these rows are simply absent.
+  }
+}
+
+/** The extra fetch item that asks for the preview bytes. */
+const PREVIEW_FETCH = {
+  bodyParts: [{ key: '1', start: 0, maxLength: PREVIEW_PART_BYTES }],
+};
+
 /**
  * Map a raw ImapFlow fetch result to `EmailMeta`.
  *
@@ -267,6 +321,8 @@ export function messageToEmailMeta(msg: Record<string, unknown>): EmailMeta {
     hasAttachments: hasAttachments(msg.bodyStructure),
     labels,
     bulk,
+    // Only present when the caller opted in and fetched bodyParts.
+    preview: previewFromMessage(msg),
   };
 }
 
@@ -815,6 +871,8 @@ export default class ImapService {
       answered?: boolean;
       /** 'date' (default) orders the whole match set before paging; 'uid' keeps raw UID order. */
       sort?: 'date' | 'uid';
+      /** Fetch and decode a short body preview. Costs extra bytes per message. */
+      preview?: boolean;
     } = {},
   ): Promise<PaginatedResult<EmailMeta>> {
     const client = await this.connections.getImapClient(accountName);
@@ -922,6 +980,7 @@ export default class ImapService {
       }
 
       const items: EmailMeta[] = [];
+      const raw: Record<string, unknown>[] = [];
       const range = pageUids.join(',');
 
       // eslint-disable-next-line no-restricted-syntax
@@ -933,11 +992,17 @@ export default class ImapService {
           flags: true,
           bodyStructure: true,
           headers: BULK_HEADER_FIELDS,
+          ...(options.preview ? PREVIEW_FETCH : {}),
         },
         { uid: true },
       )) {
-        items.push(metaOrPlaceholder(msg as unknown as Record<string, unknown>));
+        raw.push(msg as unknown as Record<string, unknown>);
       }
+      if (options.preview) await fetchNestedPreviews(client, raw);
+
+      raw.forEach((msg) => {
+        items.push(metaOrPlaceholder(msg));
+      });
 
       // Servers answer a UID range in ascending order regardless of the
       // ordering this page was cut with, so re-apply the page's own order to
@@ -1116,6 +1181,8 @@ export default class ImapService {
       answered?: boolean;
       /** 'date' (default) orders the whole match set before paging; 'uid' keeps raw UID order. */
       sort?: 'date' | 'uid';
+      /** Fetch and decode a short body preview. Costs extra bytes per message. */
+      preview?: boolean;
     } = {},
   ): Promise<PaginatedResult<EmailMeta>> {
     const client = await this.connections.getImapClient(accountName);
@@ -1234,6 +1301,7 @@ export default class ImapService {
       }
 
       const items: EmailMeta[] = [];
+      const raw: Record<string, unknown>[] = [];
       const range = pageUids.join(',');
 
       // eslint-disable-next-line no-restricted-syntax
@@ -1245,11 +1313,16 @@ export default class ImapService {
           flags: true,
           bodyStructure: true,
           headers: BULK_HEADER_FIELDS,
+          ...(options.preview ? PREVIEW_FETCH : {}),
         },
         { uid: true },
       )) {
-        items.push(metaOrPlaceholder(msg as unknown as Record<string, unknown>));
+        raw.push(msg as unknown as Record<string, unknown>);
       }
+      if (options.preview) await fetchNestedPreviews(client, raw);
+      raw.forEach((msg) => {
+        items.push(metaOrPlaceholder(msg));
+      });
 
       // Same in-page re-application as list_emails: the range comes back
       // ascending, so restore this page's own order after hydration.

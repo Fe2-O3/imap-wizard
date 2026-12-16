@@ -46,6 +46,7 @@ export const emailMetaSchema = z.object({
   hasAttachments: z.boolean(),
   labels: z.array(z.string()),
   bulk: bulkSignalSchema.optional(),
+  preview: z.string().optional(),
 });
 
 /** Structured result for `list_emails` / `search_emails`. */
