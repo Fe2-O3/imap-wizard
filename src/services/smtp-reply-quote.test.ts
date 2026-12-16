@@ -94,3 +94,44 @@ describe('send_email with html', () => {
     expect(sent().text).toBe('Hello');
   });
 });
+
+describe('inline images', () => {
+  it('sends a cid attachment as an inline part, in send_email and in a reply', async () => {
+    const img = { filename: 'logo.png', content: 'aGk=', contentType: 'image/png', cid: 'logo@x' };
+    await buildService().sendEmail('a', {
+      to: ['x@example.invalid'],
+      subject: 's',
+      body: '<img src="cid:logo@x">',
+      html: true,
+      attachments: [img],
+    });
+    expect(sent().attachments).toEqual([
+      expect.objectContaining({
+        cid: 'logo@x',
+        contentDisposition: 'inline',
+        filename: 'logo.png',
+      }),
+    ]);
+    await buildService().replyToEmail('a', {
+      emailId: '42',
+      body: '<img src="cid:logo@x">',
+      html: true,
+      attachments: [img],
+    });
+    expect(sent().attachments).toEqual([
+      expect.objectContaining({ cid: 'logo@x', contentDisposition: 'inline' }),
+    ]);
+  });
+
+  it('leaves an ordinary attachment as an attachment', async () => {
+    await buildService().sendEmail('a', {
+      to: ['x@example.invalid'],
+      subject: 's',
+      body: 'b',
+      attachments: [{ filename: 'a.txt', content: 'aGk=' }],
+    });
+    const [att] = sent().attachments as unknown as Array<Record<string, unknown>>;
+    expect(att?.cid).toBeUndefined();
+    expect(att?.contentDisposition).toBeUndefined();
+  });
+});

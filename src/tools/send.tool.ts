@@ -13,6 +13,7 @@ import {
   dryRunFailure,
   dryRunParam,
   dryRunResult,
+  inlineAttachmentInput,
   toOutgoingAttachments,
 } from './schema-helpers.js';
 
@@ -43,7 +44,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
           .describe('BCC recipients'),
         html: z.boolean().default(false).describe('Send as HTML (default: plain text)'),
         attachments: z
-          .array(attachmentInput)
+          .array(inlineAttachmentInput)
           .optional()
           .describe('Files to attach: base64 parts or absolute local file paths'),
         message_id: z
@@ -133,7 +134,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
           .default(true)
           .describe('Quote the original message below the reply'),
         attachments: z
-          .array(attachmentInput)
+          .array(inlineAttachmentInput)
           .optional()
           .describe('Files to attach: base64 parts or absolute local file paths'),
         allow_duplicate: z

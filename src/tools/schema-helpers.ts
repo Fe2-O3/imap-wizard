@@ -12,24 +12,39 @@ import type { DryRunPlan } from '../types/index.js';
  * One outgoing attachment: inline base64 bytes, or the absolute path of a local file.
  * A path is read by the server, and only from places `assertSafeReadPath` allows.
  */
-export const attachmentInput = z
-  .object({
-    filename: z.string().optional().describe('Name shown to the recipient (default: file name)'),
-    contentType: z.string().optional().describe('MIME type, e.g. application/pdf'),
-    base64: z.string().min(1).optional().describe('Attachment bytes as base64 (or use path)'),
-    path: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        'Absolute path of a local file to attach (or use base64). Hidden files, system and app folders are refused.',
-      ),
-  })
-  .refine((a) => (a.base64 === undefined) !== (a.path === undefined), {
-    message: 'Give exactly one of "base64" or "path" for each attachment',
-  });
+const attachmentFields = {
+  filename: z.string().optional().describe('Name shown to the recipient (default: file name)'),
+  contentType: z.string().optional().describe('MIME type, e.g. application/pdf'),
+  base64: z.string().min(1).optional().describe('Attachment bytes as base64 (or use path)'),
+  path: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Absolute path of a local file to attach (or use base64). Hidden files, system and app folders are refused.',
+    ),
+};
 
-export type AttachmentInput = z.infer<typeof attachmentInput>;
+const exactlyOneSource = {
+  message: 'Give exactly one of "base64" or "path" for each attachment',
+};
+const hasOneSource = (a: { base64?: string; path?: string }) =>
+  (a.base64 === undefined) !== (a.path === undefined);
+
+export const attachmentInput = z.object(attachmentFields).refine(hasOneSource, exactlyOneSource);
+
+/** Like `attachmentInput`, plus a `cid` for send_email and reply_email (inline images in an HTML body). */
+export const inlineAttachmentInput = z
+  .object({
+    ...attachmentFields,
+    cid: z
+      .string()
+      .optional()
+      .describe('Make this an inline image: use it in the HTML body as <img src="cid:VALUE">'),
+  })
+  .refine(hasOneSource, exactlyOneSource);
+
+export type AttachmentInput = z.infer<typeof inlineAttachmentInput>;
 
 /** Map tool input to the shape the services take. */
 export function toOutgoingAttachments(
@@ -40,6 +55,7 @@ export function toOutgoingAttachments(
     contentType: a.contentType,
     content: a.base64,
     path: a.path,
+    cid: a.cid,
   }));
 }
 

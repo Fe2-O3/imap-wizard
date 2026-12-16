@@ -2484,6 +2484,10 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "cid": {
+                    "description": "Make this an inline image: use it in the HTML body as <img src=\"cid:VALUE\">",
+                    "type": "string"
+                  },
                   "contentType": {
                     "description": "MIME type, e.g. application/pdf",
                     "type": "string"
@@ -2971,6 +2975,10 @@
                   "base64": {
                     "description": "Attachment bytes as base64 (or use path)",
                     "minLength": 1,
+                    "type": "string"
+                  },
+                  "cid": {
+                    "description": "Make this an inline image: use it in the HTML body as <img src=\"cid:VALUE\">",
                     "type": "string"
                   },
                   "contentType": {
@@ -7090,6 +7098,10 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "cid": {
+                    "description": "Make this an inline image: use it in the HTML body as <img src=\"cid:VALUE\">",
+                    "type": "string"
+                  },
                   "contentType": {
                     "description": "MIME type, e.g. application/pdf",
                     "type": "string"
@@ -7513,6 +7525,10 @@
                   "base64": {
                     "description": "Attachment bytes as base64 (or use path)",
                     "minLength": 1,
+                    "type": "string"
+                  },
+                  "cid": {
+                    "description": "Make this an inline image: use it in the HTML body as <img src=\"cid:VALUE\">",
                     "type": "string"
                   },
                   "contentType": {
@@ -8676,6 +8692,10 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "cid": {
+                    "description": "Make this an inline image: use it in the HTML body as <img src=\"cid:VALUE\">",
+                    "type": "string"
+                  },
                   "contentType": {
                     "description": "MIME type, e.g. application/pdf",
                     "type": "string"
@@ -8976,6 +8996,10 @@
                   "base64": {
                     "description": "Attachment bytes as base64 (or use path)",
                     "minLength": 1,
+                    "type": "string"
+                  },
+                  "cid": {
+                    "description": "Make this an inline image: use it in the HTML body as <img src=\"cid:VALUE\">",
                     "type": "string"
                   },
                   "contentType": {

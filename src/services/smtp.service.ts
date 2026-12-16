@@ -19,8 +19,24 @@ import { quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
 import type ImapService from './imap.service.js';
 import {
   type OutgoingAttachmentInput,
+  type ResolvedOutgoingAttachment,
   resolveOutgoingAttachments,
 } from './outgoing-attachments.js';
+
+/**
+ * A resolved attachment as nodemailer takes it. A cid file ships as an inline
+ * part beside the HTML body, so `<img src="cid:...">` shows it in place rather
+ * than listing it as a stray file.
+ */
+function toTransportAttachment(a: ResolvedOutgoingAttachment) {
+  return {
+    filename: a.filename,
+    content: a.content,
+    encoding: 'base64' as const,
+    contentType: a.contentType,
+    ...(a.cid ? { cid: a.cid, contentDisposition: 'inline' as const } : {}),
+  };
+}
 
 /** Reply markers: Re (English), AW (German), SV (Nordic). */
 export const REPLY_PREFIX = /^\s*(re|aw|sv)\s*:/i;
@@ -211,12 +227,7 @@ export default class SmtpService {
       ...(options.references ? { references: options.references.join(' ') } : {}),
       ...(attachments.length > 0
         ? {
-            attachments: attachments.map((a) => ({
-              filename: a.filename,
-              content: a.content,
-              encoding: 'base64' as const,
-              contentType: a.contentType,
-            })),
+            attachments: attachments.map(toTransportAttachment),
           }
         : {}),
       disableFileAccess: true,
@@ -338,12 +349,7 @@ export default class SmtpService {
         : { text: textBody }),
       ...(extraAttachments.length
         ? {
-            attachments: extraAttachments.map((attachment) => ({
-              filename: attachment.filename,
-              content: attachment.content,
-              encoding: 'base64' as const,
-              contentType: attachment.contentType,
-            })),
+            attachments: extraAttachments.map(toTransportAttachment),
           }
         : {}),
       disableFileAccess: true,

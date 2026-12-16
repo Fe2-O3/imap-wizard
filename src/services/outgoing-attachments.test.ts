@@ -32,6 +32,28 @@ describe('resolveOutgoingAttachments', () => {
     });
   });
 
+  it('keeps a cid for an inline image, and still applies the path rules and the size limit', async () => {
+    const [part] = await resolve([{ path: doc, cid: 'logo@x' }]);
+    expect(part.cid).toBe('logo@x');
+    await expect(
+      resolve([{ path: path.join(home, '.ssh', 'id_rsa'), cid: 'k' }]),
+    ).rejects.toThrow();
+    await expect(resolve([{ path: doc, cid: 'logo@x' }], 4)).rejects.toThrow(/send limit/);
+  });
+
+  it('refuses a cid that could break a header or a URL, and a repeated cid', async () => {
+    await expect(resolve([{ path: doc, cid: 'a b' }])).rejects.toThrow(/cid/);
+    await expect(resolve([{ path: doc, cid: 'x>\r\nBcc: evil@example.invalid' }])).rejects.toThrow(
+      /cid/,
+    );
+    await expect(
+      resolve([
+        { path: doc, cid: 'same' },
+        { path: doc, cid: 'same' },
+      ]),
+    ).rejects.toThrow(/share the cid/);
+  });
+
   it('keeps a given filename (reduced to one segment) and content type', async () => {
     const [part] = await resolve([
       { path: doc, filename: '../evil/name.pdf', contentType: 'application/pdf' },

@@ -11,6 +11,7 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 ### Added
 
 - Replies now quote the original message below your text, like a normal mail app (turn off with `quoteOriginal=false`). An HTML original is quoted as plain escaped text, never as live markup.
+- Inline images: an attachment on `send_email` or `reply_email` can have a `cid`, and an HTML body shows it with `<img src="cid:...">`. The usual file-path rules and size limit still apply.
 
 ### Changed
 

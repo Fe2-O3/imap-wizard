@@ -21,6 +21,8 @@ export interface OutgoingAttachmentInput {
   content?: string;
   /** Absolute path of a local file. */
   path?: string;
+  /** Content-ID. Makes the part an inline image that an HTML body shows as `<img src="cid:...">`. */
+  cid?: string;
 }
 
 export interface ResolvedOutgoingAttachment {
@@ -28,7 +30,11 @@ export interface ResolvedOutgoingAttachment {
   /** Base64. */
   content: string;
   contentType?: string;
+  cid?: string;
 }
+
+/** A cid goes into a mail header and a `cid:` URL, so it stays to plain characters. */
+const CID_PATTERN = /^[A-Za-z0-9._~+@-]{1,200}$/;
 
 export interface ResolveOutgoingAttachmentOptions {
   /** Cap on the combined base64-encoded size, in bytes. Unlimited when omitted. */
@@ -86,6 +92,7 @@ export async function resolveOutgoingAttachments(
   const limit = options.maxEncodedBytes;
   let used = 0;
   const out: ResolvedOutgoingAttachment[] = [];
+  const seenCids = new Set<string>();
   // eslint-disable-next-line no-restricted-syntax -- the combined cap must see each file before the next is read
   for (const att of attachments) {
     if (att.path !== undefined && att.content !== undefined) {
@@ -93,6 +100,15 @@ export async function resolveOutgoingAttachments(
     }
     if (att.path === undefined && att.content === undefined) {
       throw new Error('Each attachment needs either "path" (a local file) or "base64"');
+    }
+    if (att.cid !== undefined) {
+      if (!CID_PATTERN.test(att.cid)) {
+        throw new Error(
+          'An inline image "cid" may use only letters, digits and . _ ~ + @ - (up to 200 characters)',
+        );
+      }
+      if (seenCids.has(att.cid)) throw new Error(`Two attachments share the cid "${att.cid}"`);
+      seenCids.add(att.cid);
     }
     let content: string;
     let filename = att.filename;
@@ -115,6 +131,7 @@ export async function resolveOutgoingAttachments(
       ...(filename !== undefined ? { filename } : {}),
       content,
       ...(att.contentType !== undefined ? { contentType: att.contentType } : {}),
+      ...(att.cid !== undefined ? { cid: att.cid } : {}),
     });
   }
   return out;
