@@ -8,6 +8,8 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ## [Unreleased]
 
+## [0.3.7] — 2026-12-16
+
 ### Added
 
 - Pick what your AI can do. Setup shows one screen of tick boxes sorted by risk: read (always on), drafts, send, tidy up, delete, calendar, filter rules, reports, templates, alerts, and the sign-in code catcher. Every feature is listed. Safe ones start ticked (read, drafts, tidy up, calendar: 29 tools instead of 62); send, delete, rules and the code catcher start off. Ticking templates adds an example template; ticking the code catcher turns it on.
@@ -20,6 +22,7 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ### Changed
 
+- README: the test count is current, and a note explains why the server and config folder are named `email-mcp` while the package is `imap-wizard`.
 - On Node older than 22.13 the server no longer crashes at start with "No such built-in module: node:sqlite". It starts, serves every tool live, and logs that the local cache needs Node 22.13 or newer.
 - Setup checks each answer where you type it. A half email address (`me@example`), a port that is not a number, or a host with spaces is caught on the spot with a plain hint, instead of throwing away every answer at the end with the wrong advice ("Change the security setting"). If a server setting is still refused, setup offers to fix just those and keeps the rest.
 - Setup no longer asks three SMTP "pool" questions. It uses one connection for up to 100 messages, which suits normal mailboxes. You can still change `[accounts.smtp.pool]` in config.toml.
@@ -249,6 +252,8 @@ First release of the hardened fork: **84 commits** past the fork point, **428 te
 - README rewritten: client guides (Claude Desktop/Code, Cursor, VS Code, Codex, OpenCode, HTTP), version history links, comparison with upstream
 - Test suite grew to **428** tests (55 files), including stdio lifecycle (stdin close + idle exit) and the ported validator
 
+[0.3.7]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.7
+[0.3.6]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.6
 [0.3.5]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.5
 [0.3.4]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.4
 [0.3.3]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.3
