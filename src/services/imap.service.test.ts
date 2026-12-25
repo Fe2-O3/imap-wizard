@@ -282,7 +282,8 @@ describe('ImapService', () => {
 
       const email = await service.getEmail('test', '42', 'INBOX');
 
-      expect(client.download).toHaveBeenCalledWith('42', '1', { uid: true });
+      // TEXT, not part 1: asking for part 1 makes ImapFlow fetch the structure again.
+      expect(client.download).toHaveBeenCalledWith('42', 'TEXT', { uid: true });
       expect(email.bodyHtml).toContain('lang="en"');
       expect(email.bodyHtml ?? '').not.toContain('=3D');
     });

@@ -518,9 +518,14 @@ export async function fetchBodyBundle(
   // cannot choose between them if they never see both.
   const { first, second } = selectBodyGroups(collectTextParts(msg.bodyStructure));
 
+  // Part "1" of a message with no parts is its TEXT. ImapFlow works that out too, but by
+  // fetching the structure again; it is already here, so name the section and save the trip.
+  const isSinglePart = !(msg.bodyStructure as StructureNode | undefined)?.childNodes;
+
   const downloadPart = async (target: TextPart): Promise<string | undefined> => {
     try {
-      const part = await client.download(String(uid), target.path, { uid: true });
+      const section = isSinglePart && target.path === '1' ? 'TEXT' : target.path;
+      const part = await client.download(String(uid), section, { uid: true });
       if (!part?.content) return undefined;
       const chunks: Buffer[] = [];
       // eslint-disable-next-line no-restricted-syntax
@@ -633,13 +638,36 @@ export function assembleEmail(bundle: BodyBundle, flags: Iterable<string>, uid: 
   };
 }
 
-async function messageToEmail(
-  msg: Record<string, unknown>,
-  client: ImapFlow,
-  uid: number,
-): Promise<Email> {
-  const bundle = await fetchBodyBundle(msg, client, uid);
-  return assembleEmail(bundle, (msg.flags ?? []) as Iterable<string>, uid);
+type HeaderTerm = [header: string, value: string];
+
+/** Header terms in one SEARCH: a few KB of Message-IDs, well under common line limits. */
+const MAX_TERMS_PER_SEARCH = 20;
+
+/**
+ * UIDs of messages matching ANY of the header terms, in as few searches as the
+ * server allows. A server that refuses a combined search is asked again in
+ * halves, so one term it cannot handle costs only that term.
+ */
+async function searchHeaders(client: ImapFlow, terms: HeaderTerm[]): Promise<number[]> {
+  if (terms.length === 0) return [];
+  if (terms.length <= MAX_TERMS_PER_SEARCH) {
+    const queries = terms.map(([header, value]) => ({ header: { [header]: value } }));
+    try {
+      const found = await client.search(queries.length === 1 ? queries[0] : { or: queries }, {
+        uid: true,
+      });
+      if (Array.isArray(found)) return found;
+    } catch (err) {
+      if (isConnectivityError(err)) throw err;
+    }
+    if (terms.length === 1) return [];
+  }
+  const half =
+    terms.length > MAX_TERMS_PER_SEARCH ? MAX_TERMS_PER_SEARCH : Math.ceil(terms.length / 2);
+  return [
+    ...(await searchHeaders(client, terms.slice(0, half))),
+    ...(await searchHeaders(client, terms.slice(half))),
+  ];
 }
 
 /**
@@ -2996,8 +3024,11 @@ export default class ImapService {
   }> {
     const MAX_THREAD_MESSAGES = 50;
     const client = await this.connections.getImapClient(accountName);
-    const lock = await ImapService.lockMailbox(client, mailbox);
+    const safeMailbox = sanitizeMailboxName(mailbox);
+    const lock = await ImapService.lockMailbox(client, safeMailbox);
     try {
+      const selected = client.mailbox;
+      const uidValidity = this.bodyCache && selected ? selected.uidValidity?.toString() : undefined;
       // Collect all Message-IDs in the thread
       const targetMsgIds = new Set<string>([messageId]);
 
@@ -3011,7 +3042,7 @@ export default class ImapService {
       if (rootUids.length > 0) {
         const rootMsg = await client.fetchOne(
           String(rootUids[0]),
-          { uid: true, envelope: true, source: true },
+          { uid: true, envelope: true, headers: ['references'] },
           { uid: true },
         );
 
@@ -3021,70 +3052,38 @@ export default class ImapService {
           const inReplyTo = envelope.inReplyTo as string | undefined;
           if (inReplyTo) targetMsgIds.add(inReplyTo);
 
-          // Parse References header from source
-          if (raw.source && Buffer.isBuffer(raw.source)) {
-            const src = raw.source.toString('utf-8');
-            const refMatch = /^References:\s*(.+?)(?:\r?\n(?!\s))/ms.exec(src);
-            if (refMatch) {
-              refMatch[1]
-                .split(/\s+/)
-                .filter(Boolean)
-                .forEach((ref) => {
-                  targetMsgIds.add(ref);
-                });
-            }
+          if (Buffer.isBuffer(raw.headers)) {
+            const references = parseHeaderBlock(raw.headers.toString('utf-8')).references ?? '';
+            references
+              .split(/\s+/)
+              .filter(Boolean)
+              .forEach((ref) => {
+                targetMsgIds.add(ref);
+              });
           }
         }
       }
 
-      // Search for all related messages by Message-ID
-      const foundUids = new Set<number>();
-      // eslint-disable-next-line no-restricted-syntax
-      for (const msgId of targetMsgIds) {
-        if (foundUids.size >= MAX_THREAD_MESSAGES) break;
-
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const searchResult = await client.search(
-            { header: { 'Message-ID': msgId } },
-            { uid: true },
-          );
-          if (Array.isArray(searchResult)) {
-            searchResult.forEach((uid) => {
-              foundUids.add(uid);
-            });
-          }
-        } catch {
-          // Header search may not be supported for all messages
-        }
-      }
-
-      // Also search for messages that reference any of our Message-IDs
-      // eslint-disable-next-line no-restricted-syntax
-      for (const msgId of targetMsgIds) {
-        if (foundUids.size >= MAX_THREAD_MESSAGES) break;
-
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          const refSearch = await client.search({ header: { References: msgId } }, { uid: true });
-          if (Array.isArray(refSearch)) {
-            refSearch.forEach((uid) => {
-              foundUids.add(uid);
-            });
-          }
-          // eslint-disable-next-line no-await-in-loop
-          const replySearch = await client.search(
-            { header: { 'In-Reply-To': msgId } },
-            { uid: true },
-          );
-          if (Array.isArray(replySearch)) {
-            replySearch.forEach((uid) => {
-              foundUids.add(uid);
-            });
-          }
-        } catch {
-          // Header search may fail on some servers
-        }
+      // The messages the chain names come first, so they survive the cap below;
+      // then every message that answers one of them.
+      const ids = [...targetMsgIds];
+      const foundUids = new Set<number>(
+        await searchHeaders(
+          client,
+          ids.map((id): HeaderTerm => ['Message-ID', id]),
+        ),
+      );
+      if (foundUids.size < MAX_THREAD_MESSAGES) {
+        const replies = await searchHeaders(
+          client,
+          ids.flatMap((id): HeaderTerm[] => [
+            ['References', id],
+            ['In-Reply-To', id],
+          ]),
+        );
+        replies.forEach((uid) => {
+          foundUids.add(uid);
+        });
       }
 
       if (foundUids.size === 0) {
@@ -3101,7 +3100,7 @@ export default class ImapService {
       const range = uidList.join(',');
       const messages: Email[] = [];
 
-      // Collect the whole fetch before converting any of it. messageToEmail
+      // Collect the whole fetch before converting any of it. fetchBodyBundle
       // downloads a body part, and ImapFlow runs one command at a time — so
       // converting inside this loop deadlocks the connection: the stream can't
       // finish until the download does, and the download can't start until the
@@ -3127,8 +3126,17 @@ export default class ImapService {
 
       // eslint-disable-next-line no-restricted-syntax
       for (const raw of rawMessages) {
+        const uid = raw.uid as number;
+        // Same rule as getEmail: a body never changes for a (UIDVALIDITY, UID), and the
+        // fetch above already proved the message is there and brought its live flags.
+        const cached =
+          uidValidity && this.bodyCache?.get(accountName, safeMailbox, uid, uidValidity);
         // eslint-disable-next-line no-await-in-loop
-        messages.push(await messageToEmail(raw, client, raw.uid as number));
+        const bundle = cached || (await fetchBodyBundle(raw, client, uid));
+        messages.push(assembleEmail(bundle, (raw.flags ?? []) as Iterable<string>, uid));
+        if (!cached && uidValidity) {
+          this.bodyCache?.put(accountName, safeMailbox, uid, uidValidity, bundle);
+        }
       }
 
       // Sort chronologically
