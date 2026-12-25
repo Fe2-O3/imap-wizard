@@ -31,20 +31,29 @@ const MAILBOX: FakeMsg[] = [
   { uid: 13, internalDate: new Date('2026-08-20T00:00:00Z') },
 ];
 
+/** The UIDs a range such as `1,4:6` names. */
+function uidsIn(range: string): number[] {
+  return range.split(',').flatMap((item) => {
+    const [first, last = first] = item.split(':').map(Number);
+    return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  });
+}
+
 function buildClient() {
   const releaseFn = vi.fn();
   return {
     usable: true,
     capabilities: new Set<string>(),
     getMailboxLock: vi.fn().mockResolvedValue({ release: releaseFn }),
-    search: vi.fn().mockResolvedValue([10, 11, 12, 13]),
+    // A fresh array each time, as a server gives: the service sorts it in place.
+    search: vi.fn().mockImplementation(async () => [10, 11, 12, 13]),
     // Two fetch shapes arrive: the cheap {uid, internalDate} pass over the
     // whole range, and the full hydration pass over one page. Distinguish by
     // the requested fields so each test controls exactly what the server says,
     // and honour the requested range like a real server would.
     fetch: vi.fn().mockImplementation((range: string, query: Record<string, unknown>) => {
       const wantsDates = Boolean((query as { internalDate?: boolean }).internalDate);
-      const wanted = range.split(',').map(Number);
+      const wanted = uidsIn(range);
       return (async function* () {
         for (const msg of MAILBOX) {
           if (!wanted.includes(msg.uid)) continue;
@@ -107,5 +116,40 @@ describe('list ordering spans pages', () => {
     const svc = buildService(client);
     const page1 = await svc.listEmails('test', { page: 1, pageSize: 3 });
     expect(page1.items[0].id).toBe('9');
+  });
+
+  it('asks for each date once: later pages fetch only the page itself', async () => {
+    const client = buildClient();
+    const svc = buildService({ ...client, mailbox: { uidValidity: 7n } } as never);
+    await svc.listEmails('test', { page: 1, pageSize: 2 });
+    client.fetch.mockClear();
+
+    const page2 = await svc.listEmails('test', { page: 2, pageSize: 2 });
+    expect(page2.items.map((m) => m.id)).toEqual(['10', '11']);
+    expect(client.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks only about mail that arrived since', async () => {
+    const client = buildClient();
+    const svc = buildService({ ...client, mailbox: { uidValidity: 7n } } as never);
+    client.search.mockResolvedValueOnce([10, 11, 12]);
+    await svc.listEmails('test', {});
+    client.fetch.mockClear();
+
+    const page = await svc.listEmails('test', {});
+    expect(page.items.map((m) => m.id)).toEqual(['13', '12', '10', '11']);
+    expect(client.fetch.mock.calls[0][0]).toBe('13');
+  });
+
+  it('forgets a mailbox whose UIDVALIDITY changed', async () => {
+    const client = buildClient();
+    const mailbox = { uidValidity: 7n };
+    const svc = buildService({ ...client, mailbox } as never);
+    await svc.listEmails('test', {});
+    mailbox.uidValidity = 8n;
+    client.fetch.mockClear();
+
+    await svc.listEmails('test', {});
+    expect(client.fetch.mock.calls[0][0]).toBe('10:13');
   });
 });

@@ -45,12 +45,13 @@ import { imapCommand, isConnectivityError } from '../utils/imap-error.js';
 import { sanitizeInline } from '../utils/sanitize-text.js';
 import { refusedFileName, safeFileName } from '../utils/save-file.js';
 import { isStubPlain } from '../utils/stub-plain.js';
-import { assertUid, assertUidPresent, parseUid, presentUids } from '../utils/uid.js';
+import { assertUid, assertUidPresent, parseUid, presentUids, uidRanges } from '../utils/uid.js';
 import type { ReconnectEvent } from './event-bus.js';
 import eventBus from './event-bus.js';
 import type { LabelStrategy } from './label-strategy.js';
 import { detectLabelStrategy } from './label-strategy.js';
 import lockMailboxBounded from './mailbox-lock.js';
+import MessageFacts, { type MailboxFacts } from './message-facts.js';
 import {
   type OutgoingAttachmentInput,
   resolveOutgoingAttachments,
@@ -693,6 +694,9 @@ export default class ImapService {
 
   private offlineReads = false;
 
+  /** Dates and attachment flags already fetched, so a listing asks only about new messages. */
+  private readonly messageFacts = new MessageFacts();
+
   constructor(private connections: IConnectionManager) {
     // The label strategy is probed from server capabilities and folder layout,
     // so it is only valid for the connection that produced it. A reconnect may
@@ -763,9 +767,10 @@ export default class ImapService {
    * Hostinger rejects a UID FETCH whose argument token is too long: joining
    * every UID of a 25k-message mailbox makes a ~142 KB command, the server
    * answers `BAD: Too long argument`, and the caller sees the useless
-   * "Command failed" instead of results. Chunking keeps each command far
-   * below any plausible line limit while callers consume a flat stream, so
-   * single-fetch call semantics (for-await over messages) stay unchanged.
+   * "Command failed" instead of results. Chunking (see uidRanges) keeps each
+   * command far below any plausible line limit while callers consume a flat
+   * stream, so single-fetch call semantics (for-await over messages) stay
+   * unchanged.
    */
   private static async *fetchUidChunks(
     client: ImapFlow,
@@ -773,17 +778,64 @@ export default class ImapService {
     query: Parameters<ImapFlow['fetch']>[1],
     options: Parameters<ImapFlow['fetch']>[2],
   ): AsyncGenerator<unknown> {
-    // ~400 five-digit UIDs plus commas ≈ 2.4 KB per command — orders of
-    // magnitude under the observed 142 KB failure, and large enough that a
-    // 65k-message date sort stays ~160 round trips.
-    const CHUNK = 400;
-    for (let i = 0; i < uids.length; i += CHUNK) {
-      const range = uids.slice(i, i + CHUNK).join(',');
+    // eslint-disable-next-line no-restricted-syntax
+    for (const range of uidRanges(uids)) {
       // eslint-disable-next-line no-restricted-syntax
       for await (const msg of client.fetch(range, query, options)) {
         yield msg;
       }
     }
+  }
+
+  /** What is already known about the selected mailbox's messages. */
+  private factsFor(client: ImapFlow, accountName: string, mailbox: string): MailboxFacts {
+    const selected = client.mailbox;
+    const uidValidity = selected ? selected.uidValidity?.toString() : undefined;
+    return this.messageFacts.for(accountName, mailbox, uidValidity);
+  }
+
+  /** Keep the UIDs whose messages do (or do not) carry an attachment. */
+  private static async filterByAttachment(
+    client: ImapFlow,
+    uids: number[],
+    { attachments }: MailboxFacts,
+    wanted: boolean,
+  ): Promise<number[]> {
+    const unknown = uids.filter((uid) => !attachments.has(uid));
+    // eslint-disable-next-line no-restricted-syntax
+    for await (const msg of ImapService.fetchUidChunks(
+      client,
+      unknown,
+      { uid: true, bodyStructure: true },
+      { uid: true },
+    )) {
+      const raw = msg as unknown as Record<string, unknown>;
+      attachments.set(raw.uid as number, hasAttachments(raw.bodyStructure));
+    }
+    return uids.filter((uid) => attachments.get(uid) === wanted);
+  }
+
+  /** Newest first; ties broken by UID so the order is stable. */
+  private static async sortByDate(
+    client: ImapFlow,
+    uids: number[],
+    { dates }: MailboxFacts,
+  ): Promise<void> {
+    const unknown = uids.filter((uid) => !dates.has(uid));
+    // eslint-disable-next-line no-restricted-syntax
+    for await (const msg of ImapService.fetchUidChunks(
+      client,
+      unknown,
+      { uid: true, internalDate: true },
+      { uid: true },
+    )) {
+      const raw = msg as unknown as { uid?: number; internalDate?: Date };
+      // A message the server sent no date for is asked about again next time.
+      if (typeof raw.uid === 'number' && raw.internalDate) {
+        dates.set(raw.uid, raw.internalDate.getTime());
+      }
+    }
+    uids.sort((a, b) => (dates.get(b) ?? 0) - (dates.get(a) ?? 0) || b - a);
   }
 
   /**
@@ -936,21 +988,9 @@ export default class ImapService {
       let uids: number[] = searchResult;
 
       // Post-filter for hasAttachment (IMAP has no native attachment search)
-      if (options.hasAttachment !== undefined && uids.length > 0) {
-        const filteredUids: number[] = [];
-        // eslint-disable-next-line no-restricted-syntax
-        for await (const msg of ImapService.fetchUidChunks(
-          client,
-          uids,
-          { uid: true, bodyStructure: true },
-          { uid: true },
-        )) {
-          const raw = msg as unknown as Record<string, unknown>;
-          if (options.hasAttachment === hasAttachments(raw.bodyStructure)) {
-            filteredUids.push(raw.uid as number);
-          }
-        }
-        uids = filteredUids;
+      const facts = this.factsFor(client, accountName, mailbox);
+      if (options.hasAttachment !== undefined) {
+        uids = await ImapService.filterByAttachment(client, uids, facts, options.hasAttachment);
       }
 
       if (uids.length === 0) {
@@ -967,30 +1007,11 @@ export default class ImapService {
       // and date-sorting afterwards yields a per-page sort that looks right
       // and is not: a migrated message with a low UID and a recent date lands
       // on the wrong page and never surfaces. Date order therefore needs every
-      // message's date before the page is cut, so fetch the cheap pair for the
-      // full range; UID order keeps its original cheap path.
+      // message's date before the page is cut. Dates already seen are not asked
+      // for again (see MessageFacts); UID order needs none.
       const sort = options.sort ?? 'date';
       if (sort === 'date') {
-        const uidDates = new Map<number, number>();
-        // eslint-disable-next-line no-restricted-syntax
-        for await (const msg of ImapService.fetchUidChunks(
-          client,
-          uids,
-          { uid: true, internalDate: true },
-          { uid: true },
-        )) {
-          const raw = msg as unknown as { uid?: number; internalDate?: Date };
-          if (typeof raw.uid === 'number') {
-            uidDates.set(raw.uid, raw.internalDate ? raw.internalDate.getTime() : 0);
-          }
-        }
-        // Newest first; ties broken by UID so the order is stable.
-        uids.sort((a, b) => {
-          const da = uidDates.get(a) ?? 0;
-          const db = uidDates.get(b) ?? 0;
-          if (da !== db) return db - da;
-          return b - a;
-        });
+        await ImapService.sortByDate(client, uids, facts);
       } else {
         // Raw UID order, server-native ascending.
         uids.sort((a, b) => a - b);
@@ -1261,24 +1282,9 @@ export default class ImapService {
       let uids: number[] = searchResult;
 
       // Post-filter for has_attachment if requested (IMAP doesn't have native support)
-      if (options.hasAttachment !== undefined && uids.length > 0) {
-        const filteredUids: number[] = [];
-
-        // eslint-disable-next-line no-restricted-syntax
-        for await (const msg of ImapService.fetchUidChunks(
-          client,
-          uids,
-          { uid: true, bodyStructure: true },
-          { uid: true },
-        )) {
-          const raw = msg as unknown as Record<string, unknown>;
-          const msgHasAtt = hasAttachments(raw.bodyStructure);
-          if (options.hasAttachment === msgHasAtt) {
-            filteredUids.push(raw.uid as number);
-          }
-        }
-
-        uids = filteredUids;
+      const facts = this.factsFor(client, accountName, mailbox);
+      if (options.hasAttachment !== undefined) {
+        uids = await ImapService.filterByAttachment(client, uids, facts, options.hasAttachment);
       }
 
       if (uids.length === 0) {
@@ -1294,25 +1300,7 @@ export default class ImapService {
       // Same ordering rule as list_emails: order the WHOLE match set before
       // slicing, or pages restart the sort and migrated mail never surfaces.
       if ((options.sort ?? 'date') === 'date') {
-        const uidDates = new Map<number, number>();
-        // eslint-disable-next-line no-restricted-syntax
-        for await (const msg of ImapService.fetchUidChunks(
-          client,
-          uids,
-          { uid: true, internalDate: true },
-          { uid: true },
-        )) {
-          const raw = msg as unknown as { uid?: number; internalDate?: Date };
-          if (typeof raw.uid === 'number') {
-            uidDates.set(raw.uid, raw.internalDate ? raw.internalDate.getTime() : 0);
-          }
-        }
-        uids.sort((a, b) => {
-          const da = uidDates.get(a) ?? 0;
-          const db = uidDates.get(b) ?? 0;
-          if (da !== db) return db - da;
-          return b - a;
-        });
+        await ImapService.sortByDate(client, uids, facts);
       } else {
         // Raw UID order, server-native ascending.
         uids.sort((a, b) => a - b);

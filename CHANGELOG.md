@@ -22,6 +22,7 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 ### Changed
 
 - HTML mail (send, reply, send draft) now also carries a plain-text version, so text-only readers and spam filters see readable content.
+- Listing and searching a large mailbox is much faster. Message dates and attachment flags never change, so they are now asked for once and remembered while the server runs, instead of being fetched for every matching message on every page.
 
 ## [0.3.7] — 2026-12-16
 
