@@ -71,8 +71,9 @@ describe('getThread', () => {
     const thread = await service.getThread('a', id(30));
     expect(thread.messages.map((m) => m.bodyText)).toHaveLength(30);
     expect(thread.messages.every((m) => m.bodyText === `body ${m.id}`)).toBe(true);
-    // 1 for the message itself, 2 for the 30 Message-IDs, 3 for the 60 reply terms.
-    expect(client.search).toHaveBeenCalledTimes(6);
+    // 1 for the message itself, 1 for its parent, 2 for the 28 other Message-IDs, 3 for the
+    // 60 reply terms.
+    expect(client.search).toHaveBeenCalledTimes(7);
     expect(client.download).toHaveBeenCalledTimes(30);
   });
 
@@ -124,5 +125,46 @@ describe('getThread', () => {
     expect(client.download).toHaveBeenCalledTimes(4);
     expect(again).toEqual(first);
     expect(again.messages.every((m) => m.seen)).toBe(true);
+  });
+
+  it('keeps the message asked for and its parent when a junk reference matches everything', async () => {
+    const { client, service } = buildThread(200);
+    const real = client.search.getMockImplementation();
+    client.fetchOne.mockImplementation(
+      async (uid: string) =>
+        ({
+          uid: Number(uid),
+          envelope: { inReplyTo: id(199) },
+          headers: Buffer.from('References: <\r\n\r\n', 'utf-8'),
+        }) as never,
+    );
+    client.search.mockImplementation(async (query: Query) => {
+      const terms = 'or' in query ? query.or : [query];
+      const junk = terms.some((term) => Object.values(term.header)[0] === '<');
+      return junk ? Array.from({ length: 200 }, (_, i) => i + 1) : (real?.(query) ?? []);
+    });
+    const thread = await service.getThread('a', id(200));
+    expect(thread.messageCount).toBe(50);
+    expect(thread.messages.map((m) => m.id)).toEqual(expect.arrayContaining(['199', '200']));
+  });
+
+  it('ignores flag updates for other messages, and never caches one as a blank message', async () => {
+    const { client, service } = buildThread(2);
+    const rows = client.fetch.getMockImplementation();
+    client.fetch.mockImplementation((range: string) =>
+      (async function* () {
+        yield { uid: 1, flags: new Set(['\\Flagged']) } as never;
+        yield { uid: 99, flags: new Set(['\\Seen']) } as never;
+        if (rows) yield* rows(range);
+      })(),
+    );
+    const put = vi.fn();
+    service.attachBodyCache(
+      { get: () => undefined, put, forget: vi.fn(), getOffline: vi.fn() } as never,
+      { offlineReads: false },
+    );
+    const thread = await service.getThread('a', id(2));
+    expect(thread.messages.map((m) => m.bodyText)).toEqual(['body 1', 'body 2']);
+    expect(put.mock.calls.map(([, , uid]) => uid).sort()).toEqual([1, 2]);
   });
 });

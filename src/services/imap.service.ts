@@ -3064,27 +3064,27 @@ export default class ImapService {
         }
       }
 
-      // The messages the chain names come first, so they survive the cap below;
-      // then every message that answers one of them.
+      // In order of how sure they belong, because the cap below keeps the first
+      // ones: the message asked for, its parent, the rest of the chain, then every
+      // reply. A header search matches substrings, so a junk entry in References can
+      // match the whole mailbox; it must not push out the message itself.
       const ids = [...targetMsgIds];
-      const foundUids = new Set<number>(
-        await searchHeaders(
-          client,
-          ids.map((id): HeaderTerm => ['Message-ID', id]),
-        ),
-      );
-      if (foundUids.size < MAX_THREAD_MESSAGES) {
-        const replies = await searchHeaders(
-          client,
-          ids.flatMap((id): HeaderTerm[] => [
-            ['References', id],
-            ['In-Reply-To', id],
-          ]),
-        );
-        replies.forEach((uid) => {
+      const foundUids = new Set<number>(rootUids);
+      const add = async (terms: HeaderTerm[]): Promise<void> => {
+        if (foundUids.size >= MAX_THREAD_MESSAGES) return;
+        (await searchHeaders(client, terms)).forEach((uid) => {
           foundUids.add(uid);
         });
-      }
+      };
+      const byId = (id: string): HeaderTerm => ['Message-ID', id];
+      await add(ids.slice(1, 2).map(byId));
+      await add(ids.slice(2).map(byId));
+      await add(
+        ids.flatMap((id): HeaderTerm[] => [
+          ['References', id],
+          ['In-Reply-To', id],
+        ]),
+      );
 
       if (foundUids.size === 0) {
         return {
@@ -3121,7 +3121,11 @@ export default class ImapService {
         },
         { uid: true },
       )) {
-        rawMessages.push(msg as unknown as Record<string, unknown>);
+        // A server also reports flag changes made elsewhere in the middle of a FETCH. Those rows
+        // carry only flags, for any message; read as a message, one would be blank, and the body
+        // cache would keep it.
+        const raw = msg as unknown as Record<string, unknown>;
+        if (raw.envelope && foundUids.has(raw.uid as number)) rawMessages.push(raw);
       }
 
       // eslint-disable-next-line no-restricted-syntax
@@ -3134,7 +3138,7 @@ export default class ImapService {
         // eslint-disable-next-line no-await-in-loop
         const bundle = cached || (await fetchBodyBundle(raw, client, uid));
         messages.push(assembleEmail(bundle, (raw.flags ?? []) as Iterable<string>, uid));
-        if (!cached && uidValidity) {
+        if (!cached && uidValidity && raw.bodyStructure) {
           this.bodyCache?.put(accountName, safeMailbox, uid, uidValidity, bundle);
         }
       }
