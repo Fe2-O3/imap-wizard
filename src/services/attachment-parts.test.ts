@@ -107,7 +107,7 @@ describe('which parts are attachments', () => {
       size: 5,
     };
     expect(attachmentsOf(structure)).toEqual([]);
-    const { client } = buildService(structure, { '1': 'hello' });
+    const { client } = buildService(structure, { TEXT: 'hello' });
     const bundle = await fetchBodyBundle(
       { bodyStructure: structure, envelope: {} },
       client as never,
@@ -319,7 +319,7 @@ describe('a body that did not download completely', () => {
   const structure = { part: '1', type: 'text/plain', size: 5 };
 
   it('is marked incomplete on the Email when the part is missing on the server', async () => {
-    const { client } = buildService(structure, {}, ['1']);
+    const { client } = buildService(structure, {}, ['TEXT']);
     const bundle = await fetchBodyBundle(
       { bodyStructure: structure, envelope: {} },
       client as never,
@@ -329,7 +329,7 @@ describe('a body that did not download completely', () => {
     expect(assembleEmail(bundle, [], 9).bodyIncomplete).toBe(true);
     const whole = await fetchBodyBundle(
       { bodyStructure: structure, envelope: {} },
-      buildService(structure, { '1': 'hi' }).client as never,
+      buildService(structure, { TEXT: 'hi' }).client as never,
       9,
     );
     expect(assembleEmail(whole, [], 9).bodyIncomplete).toBeUndefined();
