@@ -695,7 +695,7 @@ export default class ImapService {
   private offlineReads = false;
 
   /** Dates and attachment flags already fetched, so a listing asks only about new messages. */
-  private readonly messageFacts = new MessageFacts();
+  private readonly messageFacts = new WeakMap<ImapFlow, MessageFacts>();
 
   constructor(private connections: IConnectionManager) {
     // The label strategy is probed from server capabilities and folder layout,
@@ -787,11 +787,15 @@ export default class ImapService {
     }
   }
 
-  /** What is already known about the selected mailbox's messages. */
-  private factsFor(client: ImapFlow, accountName: string, mailbox: string): MailboxFacts {
+  /** What this connection has already said about the selected mailbox's messages. */
+  private factsFor(client: ImapFlow, mailbox: string): MailboxFacts {
+    let known = this.messageFacts.get(client);
+    if (!known) {
+      known = new MessageFacts();
+      this.messageFacts.set(client, known);
+    }
     const selected = client.mailbox;
-    const uidValidity = selected ? selected.uidValidity?.toString() : undefined;
-    return this.messageFacts.for(accountName, mailbox, uidValidity);
+    return known.for(mailbox, selected ? selected.uidValidity?.toString() : undefined);
   }
 
   /** Keep the UIDs whose messages do (or do not) carry an attachment. */
@@ -802,6 +806,7 @@ export default class ImapService {
     wanted: boolean,
   ): Promise<number[]> {
     const unknown = uids.filter((uid) => !attachments.has(uid));
+    const noStructure = new Set<number>();
     // eslint-disable-next-line no-restricted-syntax
     for await (const msg of ImapService.fetchUidChunks(
       client,
@@ -810,9 +815,15 @@ export default class ImapService {
       { uid: true },
     )) {
       const raw = msg as unknown as Record<string, unknown>;
-      attachments.set(raw.uid as number, hasAttachments(raw.bodyStructure));
+      const uid = raw.uid as number;
+      // A server also reports flag changes made elsewhere in the middle of a FETCH. Those rows
+      // carry no structure and say nothing about attachments, so they are never remembered.
+      if (raw.bodyStructure) attachments.set(uid, hasAttachments(raw.bodyStructure));
+      else noStructure.add(uid);
     }
-    return uids.filter((uid) => attachments.get(uid) === wanted);
+    return uids.filter(
+      (uid) => (attachments.get(uid) ?? (noStructure.has(uid) ? false : undefined)) === wanted,
+    );
   }
 
   /** Newest first; ties broken by UID so the order is stable. */
@@ -988,7 +999,7 @@ export default class ImapService {
       let uids: number[] = searchResult;
 
       // Post-filter for hasAttachment (IMAP has no native attachment search)
-      const facts = this.factsFor(client, accountName, mailbox);
+      const facts = this.factsFor(client, mailbox);
       if (options.hasAttachment !== undefined) {
         uids = await ImapService.filterByAttachment(client, uids, facts, options.hasAttachment);
       }
@@ -1282,7 +1293,7 @@ export default class ImapService {
       let uids: number[] = searchResult;
 
       // Post-filter for has_attachment if requested (IMAP doesn't have native support)
-      const facts = this.factsFor(client, accountName, mailbox);
+      const facts = this.factsFor(client, mailbox);
       if (options.hasAttachment !== undefined) {
         uids = await ImapService.filterByAttachment(client, uids, facts, options.hasAttachment);
       }

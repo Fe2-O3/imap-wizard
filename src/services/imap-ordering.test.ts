@@ -152,4 +152,38 @@ describe('list ordering spans pages', () => {
     await svc.listEmails('test', {});
     expect(client.fetch.mock.calls[0][0]).toBe('10:13');
   });
+
+  it('starts again on a new connection, even with the same UIDVALIDITY', async () => {
+    const first = buildClient();
+    const second = buildClient();
+    const current = { client: { ...first, mailbox: { uidValidity: 1n } } };
+    const svc = new ImapService({ getImapClient: async () => current.client } as never);
+    await svc.listEmails('test', {});
+    current.client = { ...second, mailbox: { uidValidity: 1n } };
+    await svc.listEmails('test', {});
+    expect(second.fetch.mock.calls[0][0]).toBe('10:13');
+  });
+
+  it('does not take a flag update during the scan for a message without attachments', async () => {
+    const client = buildClient();
+    const structure = {
+      type: 'application/pdf',
+      disposition: 'attachment',
+      dispositionParameters: { filename: 'a.pdf' },
+    };
+    const hydrate = client.fetch.getMockImplementation();
+    client.fetch.mockImplementation((range: string, query: Record<string, unknown>) => {
+      if (query.envelope || query.internalDate) return hydrate?.(range, query);
+      return (async function* () {
+        yield { uid: 12, bodyStructure: structure };
+        yield { uid: 13, bodyStructure: { type: 'text/plain' } };
+        yield { uid: 12, flags: new Set(['\\Seen']) };
+      })();
+    });
+    const svc = buildService({ ...client, mailbox: { uidValidity: 7n } } as never);
+    const ids = async () =>
+      (await svc.listEmails('test', { hasAttachment: true })).items.map((m) => m.id);
+    expect(await ids()).toEqual(['12']);
+    expect(await ids()).toEqual(['12']);
+  });
 });
