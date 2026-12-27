@@ -59,3 +59,40 @@ export async function assertUidPresent(
     throw new Error(`Email ${uid} not found in "${mailbox}". Nothing was changed.`);
   }
 }
+
+/** At most this many `a:b` items in one command: about 5 KB with seven-digit UIDs. */
+const MAX_RANGES_PER_COMMAND = 400;
+/** At most this many messages asked for by one command, so no single answer grows without bound. */
+const MAX_UIDS_PER_COMMAND = 5000;
+
+/**
+ * UID sets covering `uids`, one per command. Runs of consecutive UIDs become
+ * `first:last`, so a whole 20,000-message mailbox takes four commands, and a
+ * scattered match set stays far below any server's line limit.
+ */
+export function uidRanges(uids: number[]): string[] {
+  const commands: string[] = [];
+  let ranges: string[] = [];
+  let count = 0;
+  let i = 0;
+  while (i < uids.length) {
+    const first = i;
+    while (
+      i + 1 < uids.length &&
+      uids[i + 1] === uids[i] + 1 &&
+      count + (i - first + 2) <= MAX_UIDS_PER_COMMAND
+    ) {
+      i += 1;
+    }
+    ranges.push(i === first ? String(uids[first]) : `${uids[first]}:${uids[i]}`);
+    count += i - first + 1;
+    i += 1;
+    if (ranges.length >= MAX_RANGES_PER_COMMAND || count >= MAX_UIDS_PER_COMMAND) {
+      commands.push(ranges.join(','));
+      ranges = [];
+      count = 0;
+    }
+  }
+  if (ranges.length > 0) commands.push(ranges.join(','));
+  return commands;
+}
