@@ -130,7 +130,7 @@ describe('getEmail populates both alternative halves', () => {
     });
     client.download.mockImplementation(async (_u: string, path: string) => ({
       content: (async function* () {
-        yield Buffer.from(path === '1' ? 'plain only' : '', 'utf-8');
+        yield Buffer.from(path === 'TEXT' ? 'plain only' : '', 'utf-8');
       })(),
     }));
 

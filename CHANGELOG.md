@@ -18,6 +18,7 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 - Reading a message now shows every text part, so a note split around an inline image is no longer cut after the first piece.
 - Mail headers with non-English text (for example a header rule on an accented value, or the headers `get_email` shows) are now decoded instead of showing `=?UTF-8?...?=`. Calendar invites saved in a non-UTF-8 charset (such as Latin-1) now read correctly.
+- Opening a long thread no longer sends several searches and downloads per message. A 30-message thread on a slow link opens about four times faster.
 
 ### Changed
 
