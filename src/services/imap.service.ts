@@ -2156,11 +2156,14 @@ export default class ImapService {
       disableFileAccess: true,
       disableUrlAccess: true,
     });
-    const rawMessage: Buffer = await (
-      composer as unknown as { compile: () => { build: () => Promise<Buffer> } }
-    )
-      .compile()
-      .build();
+    const node = (
+      composer as unknown as {
+        compile: () => { keepBcc: boolean; build: () => Promise<Buffer> };
+      }
+    ).compile();
+    // nodemailer leaves Bcc out of what it builds. In a draft that loses those recipients.
+    node.keepBcc = true;
+    const rawMessage = await node.build();
 
     const appendResult = await imapCommand(`Saving draft to "${draftsPath}"`, () =>
       client.append(draftsPath, toCrlf(rawMessage), ['\\Draft', '\\Seen']),
