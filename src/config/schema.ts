@@ -283,10 +283,12 @@ export const SettingsSchema = z.object({
   // as a backstop for hosts that never close it.
   idle_exit: z.number().int().min(0).max(86_400).default(0),
   read_only: z.boolean().default(false),
-  // Which tools the server registers: "full" (everything, the default),
-  // "core" (read, send and everyday mail management) or "minimal" (triage
-  // and read). read_only still removes write tools within any toolset.
-  toolset: ToolsetSchema.default('full'),
+  // Which tools the server registers: "full" (everything), "core" (read, send
+  // and everyday mail management) or "minimal" (triage and read). read_only
+  // still removes write tools within any toolset. Left out, with no `tools`
+  // either, the server registers the groups setup starts with (reading,
+  // drafts, tidying up, calendar), not everything.
+  toolset: ToolsetSchema.optional(),
   // A finer choice than toolset: the tool groups to turn on, as ticked in
   // `imap-wizard tools`. When present it wins over toolset. "read" is always
   // added. Absent (the default) means toolset decides.
@@ -341,7 +343,6 @@ export const AppConfigFileSchema = z.object({
       send: { max_attachment_mb: 25 },
       idle_exit: 0,
       read_only: false,
-      toolset: 'full',
       cache: {
         enabled: true,
         mailboxes: ['INBOX'],

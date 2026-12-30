@@ -24,6 +24,7 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 ### Changed
 
+- A config that does not say which tools to use now gets the same 29 tools that setup starts with: reading, drafts, tidying up and calendar. It used to get all 61, including sending and deleting. The tool list your AI app loads shrinks from about 18,000 tokens to about 11,000. To turn more on, run `imap-wizard tools`, or set `toolset = "full"` for everything. If you already chose tools in setup, or your config has a `toolset` or `tools` line, nothing changes. The server log and the assistant both say when the starting set is in use and how to change it.
 - Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 20,000. Set `format="full"` for the original.
 - Long emails are cut at 20,000 characters in `get_email`, and at 8,000 per message in `get_emails` and `get_thread`. The cut says how much is left. Read on with the new `offset` setting of `get_email`, or set `maxLength` yourself.
 

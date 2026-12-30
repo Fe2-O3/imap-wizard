@@ -197,6 +197,13 @@ post exploits in public.
 **61 tools** (31 read, 30 write), plus **1 opt-in tool**, **7 prompts** and
 **6 resources**. In read-only mode only the 31 read tools are registered.
 
+**You start with 29 of them:** reading, drafts, tidying up and calendar.
+Sending, deleting, filter rules and the rest are off until you turn them on
+with `imap-wizard tools` (see [Choosing tools](#choosing-tools)), or set
+`toolset = "full"` for everything. A shorter list is safer, and it leaves your
+AI more room for mail: all 61 tool descriptions take about 18,000 tokens, the
+starting 29 about 11,000.
+
 | Group | Tools |
 |---|---|
 | **Read mail** | `list_accounts` `list_mailboxes` `list_emails` `search_emails` `get_email` `get_emails` `get_email_status` `get_thread` `download_attachment` `export_email` `find_email_folder` `extract_contacts` `get_email_stats` `get_email_security` `check_health` `list_templates` |
@@ -253,11 +260,12 @@ When it is set it wins over `toolset`, and the `codes` box wins over
 ### Toolsets
 
 The older presets still work as shortcuts, via `settings.toolset` (env var
-`MCP_EMAIL_TOOLSET`):
+`MCP_EMAIL_TOOLSET`). With neither `tools` nor `toolset` set, the server uses
+the boxes that start ticked above (29 tools):
 
 | `toolset` | Tools (normal / read-only) | What's in it |
 |---|---|---|
-| `"full"` (default) | 61 / 31 | Everything above, including filter rules |
+| `"full"` | 61 / 31 | Everything above, including filter rules |
 | `"core"` | 24 / 10 | Minimal, plus `get_emails`, `get_email_status`, mark, move, delete, `bulk_action`, labels, drafts, `forward_email`, `download_attachment`, `export_email` |
 | `"minimal"` | 8 / 6 | `list_accounts` `list_mailboxes` `list_emails` `search_emails` `get_email` `get_thread` `send_email` `reply_email` |
 
@@ -283,7 +291,7 @@ prints it. The `account add` wizard writes it for you. A typical file:
 ```toml
 [settings]
 read_only = false   # true hides every tool that changes mail
-toolset = "full"    # "core" or "minimal" for a shorter tool list
+tools = ["drafts", "tidy", "calendar"]   # what your AI may do; `imap-wizard tools` edits this
 rate_limit = 10     # max sends per minute per account, per running server
 
 [[accounts]]

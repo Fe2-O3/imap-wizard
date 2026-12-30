@@ -20,7 +20,7 @@ import registerAllPrompts from './prompts/register.js';
 import registerAllResources from './resources/register.js';
 import RateLimiter from './safety/rate-limiter.js';
 import { createWriterLease, WRITER_LEASE_FILE } from './safety/writer-lease.js';
-import createServer from './server.js';
+import createServer, { STARTING_TOOLS_NOTE } from './server.js';
 import CalendarService from './services/calendar.service.js';
 import HooksService from './services/hooks.service.js';
 import ImapService from './services/imap.service.js';
@@ -178,7 +178,9 @@ export async function buildServices(loaded?: AppConfig): Promise<AppServices> {
  * services are shared singletons, only the thin protocol wrapper is new.
  */
 export function buildServer(services: AppServices): McpServer {
-  const server = createServer();
+  const server = createServer(
+    services.config.settings.toolsDefaulted ? STARTING_TOOLS_NOTE : undefined,
+  );
 
   registerAllTools(
     // Every tool takes emailId, id or email_id for the email it acts on.
@@ -281,6 +283,14 @@ export function startBackgroundServices(
       // stopped flag at each resume point, or it outlives its own teardown
       // and keeps the event loop alive forever.
       if (stopped) return;
+      if (services.config.settings.toolsDefaulted) {
+        await mcpLog(
+          'info',
+          'server',
+          'No tool choice in the config: the starting tools are on (read, drafts, tidy up, calendar). ' +
+            'Sending, deleting and the rest are off. Run \'imap-wizard tools\' to choose, or set toolset = "full" for everything.',
+        );
+      }
       await mcpLog(
         'info',
         'server',

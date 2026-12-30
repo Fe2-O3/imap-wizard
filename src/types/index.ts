@@ -223,6 +223,11 @@ export interface AppConfig {
     toolset: Toolset;
     /** Tool groups to register. When set it wins over toolset; absent means use toolset. */
     tools?: ToolGroup[];
+    /**
+     * True when the config chose neither `tools` nor `toolset`, so `tools`
+     * holds the starting groups. The server then says how to turn more on.
+     */
+    toolsDefaulted?: boolean;
     cache: CacheConfig;
     watcher: WatcherConfig;
     verification: VerificationConfig;

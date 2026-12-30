@@ -648,7 +648,6 @@ async function addAccount(): Promise<void> {
           send: { max_attachment_mb: 25 },
           idle_exit: 0,
           read_only: false,
-          toolset: 'full',
           ...(toolGroups ? { tools: toolGroups } : {}),
           cache: {
             enabled: true,

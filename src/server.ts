@@ -23,7 +23,15 @@ Start by calling \`list_accounts\` to discover configured accounts, then use
 non-destructive by default (IMAP BODY.PEEK). Write tools (send, drafts, labels,
 folders, scheduling) are hidden when the server runs in read-only mode.`;
 
-export default function createServer(): McpServer {
+/**
+ * Added when the config chose no tools and the starting groups are in use, so
+ * an assistant asked to send or delete can say why it cannot and how to change it.
+ */
+export const STARTING_TOOLS_NOTE = `Only the starting tools are on: reading and searching, saving drafts, tidying up (mark, move, label) and calendar.
+Sending, deleting, filter rules, reports, templates and alerts are off. If the user wants one of them, tell them to run
+\`npx -y imap-wizard tools\` in a terminal, tick what they want, and restart this app. Do not try to work around a tool that is off.`;
+
+export default function createServer(extraInstructions?: string): McpServer {
   return new McpServer(
     {
       name: PKG_NAME,
@@ -37,7 +45,7 @@ export default function createServer(): McpServer {
         prompts: { listChanged: true },
         resources: { subscribe: true, listChanged: true },
       },
-      instructions: INSTRUCTIONS,
+      instructions: extraInstructions ? `${INSTRUCTIONS}\n${extraInstructions}` : INSTRUCTIONS,
     },
   );
 }
