@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import ApprovalGate from '../safety/approval.js';
 import audit from '../safety/audit.js';
 import { MAX_EMAIL_BODY_LENGTH, validateInputLength } from '../safety/validation.js';
 
@@ -19,7 +20,11 @@ import {
   warningLines,
 } from './schema-helpers.js';
 
-export default function registerSendTools(server: McpServer, smtpService: SmtpService): void {
+export default function registerSendTools(
+  server: McpServer,
+  smtpService: SmtpService,
+  approval: ApprovalGate = ApprovalGate.off(),
+): void {
   // ---------------------------------------------------------------------------
   // send_email
   // ---------------------------------------------------------------------------
@@ -63,7 +68,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async (params) => {
+    async (params, ctx) => {
       try {
         validateInputLength(params.subject, 998, 'Subject');
         validateInputLength(params.body, MAX_EMAIL_BODY_LENGTH, 'Body');
@@ -76,7 +81,11 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         if (params.dryRun) {
           return dryRunResult(await smtpService.previewSend(params.account, sendOptions));
         }
-        const result = await smtpService.sendEmail(params.account, sendOptions);
+        const result = await smtpService.sendEmail(
+          params.account,
+          sendOptions,
+          approval.forMail(ctx, 'send_email', params.account),
+        );
         await audit.log(
           'send_email',
           params.account,
@@ -93,6 +102,8 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         };
       } catch (err) {
         if (params.dryRun) return dryRunFailure(err);
+        const held = await approval.resultFor(err, params.account);
+        if (held) return held;
         const errMsg = err instanceof Error ? err.message : String(err);
         await audit.log(
           'send_email',
@@ -149,7 +160,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async (params) => {
+    async (params, ctx) => {
       try {
         validateInputLength(params.body, MAX_EMAIL_BODY_LENGTH, 'Body');
         const replyOptions = {
@@ -160,7 +171,11 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         if (params.dryRun) {
           return dryRunResult(await smtpService.previewReply(params.account, replyOptions));
         }
-        const result = await smtpService.replyToEmail(params.account, replyOptions);
+        const result = await smtpService.replyToEmail(
+          params.account,
+          replyOptions,
+          approval.forMail(ctx, 'reply_email', params.account, 'Send this reply?'),
+        );
         await audit.log(
           'reply_email',
           params.account,
@@ -183,6 +198,8 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         };
       } catch (err) {
         if (params.dryRun) return dryRunFailure(err);
+        const held = await approval.resultFor(err, params.account);
+        if (held) return held;
         const errMsg = err instanceof Error ? err.message : String(err);
         await audit.log(
           'reply_email',
@@ -251,7 +268,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async (params) => {
+    async (params, ctx) => {
       try {
         if (params.body !== undefined) {
           validateInputLength(params.body, MAX_EMAIL_BODY_LENGTH, 'Body');
@@ -265,7 +282,11 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         if (params.dryRun) {
           return dryRunResult(await smtpService.previewForward(params.account, forwardOptions));
         }
-        const result = await smtpService.forwardEmail(params.account, forwardOptions);
+        const result = await smtpService.forwardEmail(
+          params.account,
+          forwardOptions,
+          approval.forMail(ctx, 'forward_email', params.account, 'Forward this email?'),
+        );
         await audit.log(
           'forward_email',
           params.account,
@@ -282,6 +303,8 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         };
       } catch (err) {
         if (params.dryRun) return dryRunFailure(err);
+        const held = await approval.resultFor(err, params.account);
+        if (held) return held;
         const errMsg = err instanceof Error ? err.message : String(err);
         await audit.log(
           'forward_email',

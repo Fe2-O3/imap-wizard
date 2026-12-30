@@ -89,6 +89,7 @@ function loadFromEnv(): RawAppConfig | null {
       },
       idle_exit: parseInt(process.env.MCP_EMAIL_IDLE_EXIT ?? '0', 10),
       read_only: envBool('MCP_EMAIL_READ_ONLY', false),
+      require_approval: envBool('MCP_EMAIL_REQUIRE_APPROVAL', false),
       toolset: (process.env.MCP_EMAIL_TOOLSET ?? 'full') as 'full' | 'core' | 'minimal',
       ...(process.env.MCP_EMAIL_TOOLS !== undefined
         ? {
@@ -364,6 +365,7 @@ async function normalizeConfig(raw: RawAppConfig): Promise<AppConfig> {
       },
       idleExit: raw.settings.idle_exit,
       readOnly: raw.settings.read_only,
+      requireApproval: raw.settings.require_approval,
       toolset: raw.settings.toolset,
       ...(raw.settings.tools ? { tools: raw.settings.tools } : {}),
       cache: {
@@ -529,8 +531,9 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
       );
     }
     const validated = AppConfigFileSchema.parse(merged);
-    // Read-only from either place wins: it only ever takes power away.
+    // Read-only and the approval step win from either place: they only ever take power away.
     if (envConfig.settings.read_only) validated.settings.read_only = true;
+    if (envConfig.settings.require_approval) validated.settings.require_approval = true;
     const config = await normalizeConfig(validated);
     await resolveKeychainPasswords(config.accounts);
     return config;
@@ -735,6 +738,7 @@ export function generateTemplate(): string {
 rate_limit = 10  # max emails per minute per account
 idle_exit = 0  # seconds without MCP requests before the stdio server exits (0 = never)
 read_only = false  # set to true to disable all write operations
+require_approval = false  # true: you approve each send, permanent delete and new forwarding rule
 toolset = "full"  # "full" (all tools), "core" (everyday mail work) or "minimal" (triage and read)
 # tools = ["read", "send", "organize"]  # pick tool groups instead; run 'imap-wizard tools'
 
@@ -798,7 +802,8 @@ max_attachment_mb = 25  # base64-encoded attachment total per message, MB
 # argument can get around it. A domain does not cover its subdomains. Running
 # servers read this list again each time, so an edit applies without a restart.
 # It does not limit one-off sends: send_email, reply_email and forward_email can
-# send to any address, and your MCP client's approval prompt is the check there.
+# send to any address, and the check there is your MCP client's
+# approval prompt, or require_approval above.
 # The Sieve filter command hands mail to a program on the server. It is refused
 # unless the program is named here (also edited by you only).
 # [sieve]

@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { currentFingerprint } from '../connections/account-identity.js';
 import type ConnectionManager from '../connections/manager.js';
+import ApprovalGate from '../safety/approval.js';
 import audit from '../safety/audit.js';
 import { delimitUntrusted, SAVED_TEXT_NOTICE } from '../safety/untrusted-content.js';
 import type ImapService from '../services/imap.service.js';
@@ -25,6 +26,7 @@ import {
   validateLocalRule,
 } from '../services/local-rules.service.js';
 import type { AppConfig } from '../types/index.js';
+import { sanitizeInline } from '../utils/sanitize-text.js';
 import { dryRunParam } from './schema-helpers.js';
 
 const RUNS_ONLY_WHILE =
@@ -122,6 +124,7 @@ export function registerLocalRulesWriteTools(
   /** Reads the allowlist fresh from config.toml; falls back to the loaded copy. */
   readAllowlist: () => Promise<readonly string[]> = async () =>
     config.sieve?.allowedRedirects ?? [],
+  approval: ApprovalGate = ApprovalGate.off(),
 ): void {
   const watched = config.settings.watcher?.folders ?? ['INBOX'];
 
@@ -151,7 +154,7 @@ export function registerLocalRulesWriteTools(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    async ({ name, account, match, actions, dryRun }) => {
+    async ({ name, account, match, actions, dryRun }, ctx) => {
       const input = normalizeLocalRule({ name, account, match, actions });
       try {
         if (account !== undefined) connections.getAccount(account);
@@ -187,6 +190,14 @@ export function registerLocalRulesWriteTools(
             `[DRY RUN] Would add the local rule ${JSON.stringify(name)}. Nothing was changed.\n${RUNS_ONLY_WHILE}`,
           );
         }
+        if (input.actions.forwardTo && approval.enabled) {
+          await approval.require(ctx, {
+            tool: 'add_local_rule',
+            account: account ?? '*',
+            subject: input,
+            message: `Add a rule that forwards new mail to ${sanitizeInline(input.actions.forwardTo)} from now on, without asking each time?\nRule: ${sanitizeInline(describeRule({ ...input, id: 'new' } as LocalRule), 2_000)}`,
+          });
+        }
         // Ties the rule to this mailbox, not just to its name.
         const rule = await store.add({
           ...input,
@@ -197,6 +208,8 @@ export function registerLocalRulesWriteTools(
         return text(`Added local rule ${describeRule(rule)}\n${RUNS_ONLY_WHILE}`);
       } catch (err) {
         if (dryRun) return text(`[DRY RUN] Would fail: ${errorText(err)}`, true);
+        const held = await approval.resultFor(err, account ?? '*');
+        if (held) return held;
         await audit.log('add_local_rule', account ?? '*', input, 'error', errorText(err));
         return text(`Adding the local rule failed: ${errorText(err)}`, true);
       }

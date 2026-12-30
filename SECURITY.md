@@ -39,6 +39,11 @@ project includes several security measures:
   of sensitive fields (passwords, tokens, message bodies).
 - **Rate limiting** — configurable rate limits on send operations
   (default: 10/minute).
+- **Approval step** — with `settings.require_approval` on (off by default), the
+  owner approves each send, permanent delete and new forwarding rule in a form
+  the server asks the client to show. It is not a tool argument, so the model
+  cannot answer it. It does not cover the `imap-wizard` command line, and it
+  relies on the client to show the form to a person.
 - **Read-only mode** — disables all write tools, including alert
   configuration and notification testing.
 - **Input validation** — all tool inputs are validated with Zod schemas;

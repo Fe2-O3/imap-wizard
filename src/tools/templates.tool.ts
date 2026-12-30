@@ -6,6 +6,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import ApprovalGate from '../safety/approval.js';
 import audit from '../safety/audit.js';
 
 import type ImapService from '../services/imap.service.js';
@@ -78,6 +79,7 @@ export function registerTemplateWriteTools(
   templateService: TemplateService,
   imapService: ImapService,
   smtpService: SmtpService,
+  approval: ApprovalGate = ApprovalGate.off(),
 ): void {
   server.registerTool(
     'apply_template',
@@ -102,7 +104,7 @@ export function registerTemplateWriteTools(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
-    async ({ account, template, variables, action, to }) => {
+    async ({ account, template, variables, action, to }, ctx) => {
       try {
         const composed = await templateService.applyTemplate(template, variables);
 
@@ -160,11 +162,11 @@ export function registerTemplateWriteTools(
           };
         }
 
-        const sendResult = await smtpService.sendEmail(account, {
-          to,
-          subject: composed.subject,
-          body: composed.body,
-        });
+        const sendResult = await smtpService.sendEmail(
+          account,
+          { to, subject: composed.subject, body: composed.body },
+          approval.forMail(ctx, 'apply_template', account),
+        );
 
         void audit.log(
           'apply_template',
@@ -187,6 +189,8 @@ export function registerTemplateWriteTools(
           ],
         };
       } catch (err) {
+        const held = await approval.resultFor(err, account);
+        if (held) return held;
         return {
           isError: true,
           content: [

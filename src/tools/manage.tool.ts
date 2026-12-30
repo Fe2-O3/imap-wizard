@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import ApprovalGate from '../safety/approval.js';
 import audit from '../safety/audit.js';
 import { sanitizeMailboxName } from '../safety/validation.js';
 
@@ -11,7 +12,11 @@ import type ImapService from '../services/imap.service.js';
 import { uncertainWriteNote } from '../utils/imap-error.js';
 import { dryRunFailure, dryRunParam, dryRunResult } from './schema-helpers.js';
 
-export default function registerManageTools(server: McpServer, imapService: ImapService): void {
+export default function registerManageTools(
+  server: McpServer,
+  imapService: ImapService,
+  approval: ApprovalGate = ApprovalGate.off(),
+): void {
   // ---------------------------------------------------------------------------
   // move_email
   // ---------------------------------------------------------------------------
@@ -103,7 +108,7 @@ export default function registerManageTools(server: McpServer, imapService: Imap
       }),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ account, emailId, mailbox, permanent, dryRun }) => {
+    async ({ account, emailId, mailbox, permanent, dryRun }, ctx) => {
       try {
         if (dryRun) {
           return dryRunResult(
@@ -111,6 +116,23 @@ export default function registerManageTools(server: McpServer, imapService: Imap
           );
         }
         const cleanMailbox = sanitizeMailboxName(mailbox);
+        if (permanent && approval.enabled) {
+          const plan = await imapService.previewDelete(account, emailId, mailbox, true);
+          const email = await imapService.getEmailFlags(account, emailId, cleanMailbox);
+          const { from, subject, date } = email;
+          await approval.require(ctx, {
+            tool: 'delete_email',
+            account,
+            subject: { emailId, mailbox: cleanMailbox, from, subject, date },
+            message: [
+              `Permanently delete this email? This cannot be undone. Account: ${account}. Folder: ${cleanMailbox}.`,
+              ...plan.notes,
+              `From: ${from}`,
+              `Date: ${date}`,
+              `Subject: ${subject}`,
+            ].join('\n'),
+          });
+        }
         const warnings = await imapService.deleteEmail(account, emailId, cleanMailbox, permanent);
         await audit.log('delete_email', account, { emailId, mailbox, permanent }, 'ok');
         return {
@@ -126,6 +148,8 @@ export default function registerManageTools(server: McpServer, imapService: Imap
         };
       } catch (err) {
         if (dryRun) return dryRunFailure(err);
+        const held = await approval.resultFor(err, account);
+        if (held) return held;
         const errMsg = err instanceof Error ? err.message : String(err);
         await audit.log('delete_email', account, { emailId, mailbox, permanent }, 'error', errMsg);
         return {

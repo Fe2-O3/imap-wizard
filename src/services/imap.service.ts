@@ -2120,23 +2120,11 @@ export default class ImapService {
           maxEncodedBytes: resolveSendLimitMb(account, DEFAULT_SEND_LIMIT_MB) * 1024 * 1024,
         })
       : [];
-    const client = await this.connections.getImapClient(accountName);
-
-    // Find the Drafts folder
-    const mailboxes = await client.list();
-    const drafts = mailboxes.find((mb) => mb.specialUse === '\\Drafts');
-    const draftsPath = drafts?.path ?? 'Drafts';
-
-    // Build via MailComposer so headers are folded/encoded and body is transfer-encoded;
-    // manual concat left \r\n.\r\n in body unstuffed and required ad-hoc sanitizeHeader.
-    const { default: MailComposer } = await import('nodemailer/lib/mail-composer/index.js');
-    const composer = new MailComposer({
-      from: account.fullName ? { name: account.fullName, address: account.email } : account.email,
+    return this.saveComposedDraft(accountName, {
       to: options.to.join(', '),
       cc: options.cc?.join(', '),
       bcc: options.bcc?.join(', '),
       subject: options.subject,
-      date: new Date(),
       ...(options.inReplyTo ? { inReplyTo: options.inReplyTo } : {}),
       ...(options.html ? { html: options.body } : { text: options.body }),
       ...(attachments.length > 0
@@ -2152,11 +2140,35 @@ export default class ImapService {
       disableFileAccess: true,
       disableUrlAccess: true,
     });
-    const rawMessage: Buffer = await (
-      composer as unknown as { compile: () => { build: () => Promise<Buffer> } }
-    )
-      .compile()
-      .build();
+  }
+
+  /** File a finished message (nodemailer options) in Drafts, as it would have been sent. */
+  async saveComposedDraft(
+    accountName: string,
+    mail: Record<string, unknown>,
+  ): Promise<{ id?: number; mailbox: string; uidValidity?: string }> {
+    const client = await this.connections.getImapClient(accountName);
+
+    // Find the Drafts folder
+    const mailboxes = await client.list();
+    const drafts = mailboxes.find((mb) => mb.specialUse === '\\Drafts');
+    const draftsPath = drafts?.path ?? 'Drafts';
+
+    // Build via MailComposer so headers are folded/encoded and body is transfer-encoded;
+    // manual concat left \r\n.\r\n in body unstuffed and required ad-hoc sanitizeHeader.
+    const { default: MailComposer } = await import('nodemailer/lib/mail-composer/index.js');
+    const account = this.connections.getAccount(accountName);
+    const from = account.fullName
+      ? { name: account.fullName, address: account.email }
+      : account.email;
+    const node = (
+      new MailComposer({ from, date: new Date(), ...mail } as never) as unknown as {
+        compile: () => { keepBcc: boolean; build: () => Promise<Buffer> };
+      }
+    ).compile();
+    // nodemailer leaves Bcc out of what it builds. In a draft that loses those recipients.
+    node.keepBcc = true;
+    const rawMessage = await node.build();
 
     const appendResult = await imapCommand(`Saving draft to "${draftsPath}"`, () =>
       client.append(draftsPath, toCrlf(rawMessage), ['\\Draft', '\\Seen']),

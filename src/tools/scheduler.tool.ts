@@ -6,14 +6,18 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import ApprovalGate from '../safety/approval.js';
 import audit from '../safety/audit.js';
 import { delimitUntrusted, SAVED_TEXT_NOTICE } from '../safety/untrusted-content.js';
 
 import type SchedulerService from '../services/scheduler.service.js';
+import type { ScheduledEmail } from '../types/index.js';
+import { sanitizeInline } from '../utils/sanitize-text.js';
 
 export default function registerSchedulerTools(
   server: McpServer,
   schedulerService: SchedulerService,
+  approval: ApprovalGate = ApprovalGate.off(),
 ): void {
   // ---------------------------------------------------------------------------
   // schedule_email (write)
@@ -49,17 +53,34 @@ export default function registerSchedulerTools(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async (params) => {
-      const scheduled = await schedulerService.schedule(params.account, {
-        to: params.to,
-        subject: params.subject,
-        body: params.body,
-        sendAt: params.send_at,
-        cc: params.cc,
-        bcc: params.bcc,
-        html: params.html,
-        inReplyTo: params.in_reply_to,
-      });
+    async (params, ctx) => {
+      let scheduled: ScheduledEmail;
+      try {
+        scheduled = await schedulerService.schedule(
+          params.account,
+          {
+            to: params.to,
+            subject: params.subject,
+            body: params.body,
+            sendAt: params.send_at,
+            cc: params.cc,
+            bcc: params.bcc,
+            html: params.html,
+            inReplyTo: params.in_reply_to,
+          },
+          approval.forMail(
+            ctx,
+            'schedule_email',
+            params.account,
+            `Send this email later, at ${sanitizeInline(params.send_at, 60)}?`,
+            params.send_at,
+          ),
+        );
+      } catch (err) {
+        const held = await approval.resultFor(err, params.account);
+        if (held) return held;
+        throw err;
+      }
 
       const result = {
         schedule_id: scheduled.id,
