@@ -49,7 +49,15 @@ describe('buildServerEntry', () => {
 // New clients. Everything runs against a temp HOME, never the real one.
 // ---------------------------------------------------------------------------
 
-const ENV_KEYS = ['HOME', 'USERPROFILE', 'APPDATA', 'XDG_CONFIG_HOME', 'CODEX_HOME', 'PATH'];
+const ENV_KEYS = [
+  'HOME',
+  'USERPROFILE',
+  'APPDATA',
+  'XDG_CONFIG_HOME',
+  'CODEX_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'PATH',
+];
 const saved: Record<string, string | undefined> = {};
 let home: string;
 let binDir: string;
@@ -72,6 +80,7 @@ beforeEach(() => {
   process.env.APPDATA = path.join(home, 'AppData');
   process.env.XDG_CONFIG_HOME = path.join(home, '.config');
   process.env.CODEX_HOME = path.join(home, '.codex');
+  delete process.env.CLAUDE_CONFIG_DIR;
   process.env.PATH = binDir; // no real `claude` can be found
 });
 
@@ -87,6 +96,40 @@ function writeFile(file: string, text: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
 }
+
+const READ_ONLY = { MCP_EMAIL_READ_ONLY: 'true' };
+
+/**
+ * Running install again used to replace the whole entry. With it went the env, so a server
+ * set to read-only there came back able to write.
+ */
+describe('installing over an existing entry', () => {
+  it.each(['claude', 'cursor', 'windsurf', 'vscode'])('%s keeps env and other keys', async (id) => {
+    const { location } = client(id);
+    const key = id === 'vscode' ? 'servers' : 'mcpServers';
+    const old = { command: 'old', args: ['x'], env: READ_ONLY, timeout: 90 };
+    writeFile(location, JSON.stringify({ [key]: { email: old } }));
+    await client(id).write(entry);
+    expect(JSON.parse(fs.readFileSync(location, 'utf-8'))[key].email).toMatchObject({
+      ...entry,
+      env: READ_ONLY,
+      timeout: 90,
+    });
+  });
+
+  it.each(['cursor', 'vscode', 'opencode'])(
+    '%s replaces an entry that points at a URL',
+    async (id) => {
+      const { location } = client(id);
+      const key = { cursor: 'mcpServers', vscode: 'servers', opencode: 'mcp' }[id] as string;
+      writeFile(location, JSON.stringify({ [key]: { email: { type: 'http', url: 'http://x' } } }));
+      await client(id).write(entry);
+      const { email } = JSON.parse(fs.readFileSync(location, 'utf-8'))[key];
+      expect(email.url).toBeUndefined();
+      expect(email.command).toBeDefined();
+    },
+  );
+});
 
 describe('VS Code', () => {
   const file = () => client('vscode').location;
@@ -281,6 +324,42 @@ model = "mini"
     expect((await client('codex').status()).command).toBe('old x y');
   });
 
+  it('keeps the other keys of the table, its comments and its env', () => {
+    const before = `[mcp_servers.email]
+# started by hand
+command = "old"
+enabled = false # for now
+args = [
+  "x",
+  "y",
+]
+enabled_tools = [
+  "list_emails",
+]
+
+[mcp_servers.email.env]
+MCP_EMAIL_READ_ONLY = "true"
+`;
+    expect(setCodexEntry(before, entry)).toBe(`[mcp_servers.email]
+command = "npx"
+args = ["-y", "imap-wizard", "stdio"]
+# started by hand
+enabled = false # for now
+enabled_tools = [
+  "list_emails",
+]
+
+[mcp_servers.email.env]
+MCP_EMAIL_READ_ONLY = "true"
+`);
+  });
+
+  it('replaces a table that points at a URL', () => {
+    const next = setCodexEntry('[mcp_servers.email]\nurl = "http://x"\n', entry);
+    expect(next).not.toContain('url');
+    expect(next).toContain('command = "npx"');
+  });
+
   it('refuses to edit a file that is not valid TOML', () => {
     expect(() => setCodexEntry('this is = = broken', entry)).toThrow();
     expect(() => removeCodexEntry('this is = = broken')).toThrow();
@@ -349,6 +428,47 @@ exit 0
       },
     );
     await expect(client('claude-code').write(entry)).rejects.toThrow(/mcp add failed/);
+  });
+
+  it('hands the env of the old entry to the new one', async () => {
+    const log = fakeClaude('get-ok');
+    writeFile(
+      path.join(home, '.claude.json'),
+      JSON.stringify({
+        mcpServers: { email: { type: 'stdio', command: 'old', args: [], env: READ_ONLY } },
+      }),
+    );
+    await client('claude-code').write(entry);
+    const [remove, add] = calls(log);
+    expect(remove).toBe('mcp remove --scope user email');
+    expect(add).toMatch(/^mcp add-json --scope user email \{/);
+    expect(JSON.parse(add?.slice(add.indexOf('{')) ?? '')).toEqual({
+      type: 'stdio',
+      env: READ_ONLY,
+      ...entry,
+    });
+  });
+
+  it('removes nothing when the old entry cannot be read', async () => {
+    const log = fakeClaude('get-ok');
+    writeFile(path.join(home, '.claude.json'), '{ broken');
+    await expect(client('claude-code').write(entry)).rejects.toThrow(/Failed to read/);
+    expect(fs.existsSync(log)).toBe(false);
+  });
+
+  it('never prints the kept values when claude is killed', async () => {
+    writeFile(
+      path.join(home, '.claude.json'),
+      JSON.stringify({ mcpServers: { email: { command: 'old', env: { PASSWORD: 'hunter2' } } } }),
+    );
+    fs.writeFileSync(path.join(binDir, 'claude'), '#!/bin/sh\n[ "$2" = remove ] || kill -9 $$\n', {
+      mode: 0o755,
+    });
+    const failure = await client('claude-code')
+      .write(entry)
+      .catch((err: Error) => err.message);
+    expect(failure).toMatch(/mcp add-json failed/);
+    expect(failure).not.toContain('hunter2');
   });
 
   it('the fake claude really runs (sanity)', () => {
