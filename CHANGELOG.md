@@ -12,7 +12,7 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ### Added
 
-- Replies now quote the original message below your text, like a normal mail app (turn off with `quoteOriginal=false`). An HTML original is quoted as plain escaped text, never as live markup. A very long original is cut so the reply stays within the body size limit.
+- Replies now quote the original message below your text, like a normal mail app (turn off with `quoteOriginal=false`). An HTML original is quoted as plain escaped text, never as live markup. A very long original is cut so the reply stays within the body size limit. If the server cannot hand over the whole original, the quote says so and the result carries a warning.
 - Inline images: an attachment on `send_email` or `reply_email` can have a `cid`, and an HTML body shows it with `<img src="cid:...">`. The usual file-path rules and size limit still apply.
 - `list_emails` and `search_emails` can show a short preview of each message with `preview=true`. It is off by default, so lists stay short and cheap.
 - `search_emails` can filter by sender (`from`) and by date: `since` and `before` for when the mail arrived, `sent_since` and `sent_before` for the date the sender wrote. (From upstream.)
