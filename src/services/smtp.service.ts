@@ -364,6 +364,11 @@ export default class SmtpService {
     // quote it as escaped text (see utils/quote.ts), never as raw markup. For an
     // HTML reply the text alternative is derived from the quoted HTML.
     const includeQuote = options.quoteOriginal !== false;
+    if (includeQuote && original.bodyIncomplete) {
+      warnings.push(
+        'The original could not be read in full, so its quote is incomplete and marked as such.',
+      );
+    }
     // The quote shares the body size limit with the reply, so a huge original cannot
     // push the message past what a reply body is allowed to be.
     const quoteBudget = Math.max(0, MAX_EMAIL_BODY_LENGTH - options.body.length);
