@@ -74,3 +74,50 @@ describe('search_emails size filters', () => {
     expect(search).not.toHaveBeenCalled();
   });
 });
+
+// From codefuturist/email-mcp 480df07.
+describe('search_emails criteria', () => {
+  it('refuses a call with no query and no filter, before connecting', async () => {
+    const { service, getImapClient } = setup();
+    await expect(service.searchEmails('a', '')).rejects.toThrow(/needs a query or at least one/);
+    await expect(service.searchEmails('a', '', { from: '', preview: true })).rejects.toThrow(
+      /Use list_emails/,
+    );
+    expect(getImapClient).not.toHaveBeenCalled();
+  });
+
+  it('combines the sender and date filters with the query', async () => {
+    const { service, search } = setup();
+    await service.searchEmails('a', 'invoice', {
+      from: 'billing@example.invalid',
+      since: '2026-10-01',
+      before: '2026-11-01',
+      sentSince: '2026-09-30',
+      sentBefore: '2026-10-31',
+    });
+    expect(search.mock.calls[0]?.[0]).toEqual({
+      or: [{ subject: 'invoice' }, { from: 'invoice' }, { body: 'invoice' }],
+      from: 'billing@example.invalid',
+      since: new Date('2026-10-01'),
+      before: new Date('2026-11-01'),
+      sentSince: new Date('2026-09-30'),
+      sentBefore: new Date('2026-10-31'),
+    });
+  });
+
+  it('names the date it cannot read', async () => {
+    const { service } = setup();
+    await expect(service.searchEmails('a', 'x', { sentBefore: '31.12.2020' })).rejects.toThrow(
+      /sent_before must be an ISO 8601/,
+    );
+  });
+
+  it.each([{ hasAttachment: false }, { answered: false }, { from: 'x' }])(
+    'takes %j on its own as enough',
+    async (options) => {
+      const { service, search } = setup();
+      await service.searchEmails('a', '', options);
+      expect(search).toHaveBeenCalledTimes(1);
+    },
+  );
+});

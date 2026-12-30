@@ -566,8 +566,10 @@ export default function registerEmailsTools(
       description:
         'Search emails by keyword across subject, sender, and body. ' +
         'Omit query (or pass an empty string) to use it as a pure filter — e.g. find all emails ' +
-        'with attachments from a specific recipient without a keyword. ' +
-        'Supports additional filters for recipient, attachments, size, and reply status. ' +
+        'with attachments from a specific sender without a keyword. ' +
+        'Supports additional filters for sender, recipient, date received (since, before), ' +
+        'date sent (sent_since, sent_before), attachments, size, and reply status. ' +
+        'A query or at least one filter is required; use list_emails to browse a mailbox. ' +
         'Results carry the same 📰 newsletter / 🤖 automated markers as list_emails.',
       inputSchema: z.object({
         account: z.string().describe('Account name from list_accounts'),
@@ -583,7 +585,21 @@ export default function registerEmailsTools(
           .enum(['date', 'uid'])
           .default('date')
           .describe('Order newest-first by date (spans pages) or by UID'),
+        from: z.string().optional().describe('Filter by sender address or name'),
         to: z.string().optional().describe('Filter by recipient address'),
+        since: z
+          .string()
+          .optional()
+          .describe('Received on or after this date (ISO 8601, e.g. 2026-10-01)'),
+        before: z.string().optional().describe('Received before this date (ISO 8601)'),
+        sent_since: z
+          .string()
+          .optional()
+          .describe("Sent on or after this date, by the email's own Date header (ISO 8601)"),
+        sent_before: z
+          .string()
+          .optional()
+          .describe("Sent before this date, by the email's own Date header (ISO 8601)"),
         has_attachment: z
           .boolean()
           .optional()
@@ -605,7 +621,12 @@ export default function registerEmailsTools(
           mailbox: params.mailbox,
           page: params.page,
           pageSize: params.pageSize,
+          from: params.from,
           to: params.to,
+          since: params.since,
+          before: params.before,
+          sentSince: params.sent_since,
+          sentBefore: params.sent_before,
           hasAttachment: params.has_attachment,
           largerThan: params.larger_than,
           smallerThan: params.smaller_than,

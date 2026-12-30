@@ -1349,7 +1349,14 @@ export default class ImapService {
       mailbox?: string;
       page?: number;
       pageSize?: number;
+      from?: string;
       to?: string;
+      /** When the server received the mail. */
+      since?: string;
+      before?: string;
+      /** The date the sender wrote in the mail. */
+      sentSince?: string;
+      sentBefore?: string;
       hasAttachment?: boolean;
       largerThan?: number;
       smallerThan?: number;
@@ -1360,11 +1367,35 @@ export default class ImapService {
       preview?: boolean;
     } = {},
   ): Promise<PaginatedResult<EmailMeta>> {
+    const sanitizedQuery = query ? sanitizeSearchQuery(query) : '';
+    const dates = {
+      since: searchDate('since', options.since),
+      before: searchDate('before', options.before),
+      sentSince: searchDate('sent_since', options.sentSince),
+      sentBefore: searchDate('sent_before', options.sentBefore),
+    };
+    // Without any criteria the server returns the whole mailbox, which reads as a search result.
+    const hasCriteria =
+      sanitizedQuery !== '' ||
+      !!options.from ||
+      !!options.to ||
+      Object.values(dates).some((date) => date !== undefined) ||
+      options.hasAttachment !== undefined ||
+      options.largerThan !== undefined ||
+      options.smallerThan !== undefined ||
+      options.answered !== undefined;
+    if (!hasCriteria) {
+      throw new Error(
+        'search_emails needs a query or at least one filter: from, to, since, before, sent_since, ' +
+          'sent_before, has_attachment, larger_than, smaller_than or answered. ' +
+          'Use list_emails to browse a mailbox.',
+      );
+    }
+
     const client = await this.connections.getImapClient(accountName);
     const mailbox = sanitizeMailboxName(options.mailbox ?? 'INBOX');
     const page = options.page ?? 1;
     const pageSize = options.pageSize ?? 20;
-    const sanitizedQuery = query ? sanitizeSearchQuery(query) : '';
 
     const lock = await ImapService.lockMailbox(client, mailbox);
     try {
@@ -1376,8 +1407,14 @@ export default class ImapService {
       // Build additional filters as AND conditions
       const andConditions: Record<string, unknown>[] = [baseCriteria];
 
+      if (options.from) {
+        andConditions.push({ from: options.from });
+      }
       if (options.to) {
         andConditions.push({ to: options.to });
+      }
+      for (const [name, date] of Object.entries(dates)) {
+        if (date) andConditions.push({ [name]: date });
       }
       if (options.largerThan !== undefined) {
         andConditions.push({ larger: searchSize('larger', options.largerThan) });
