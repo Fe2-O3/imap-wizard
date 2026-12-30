@@ -15,7 +15,7 @@ import type RateLimiter from '../safety/rate-limiter.js';
 import { MAX_EMAIL_BODY_LENGTH, sanitizeTemplateVariable } from '../safety/validation.js';
 import type { AccountConfig, DryRunPlan, SendResult } from '../types/index.js';
 import { stripHtml } from '../utils/html.js';
-import { quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
+import { originalAsText, quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
 import { sanitizeInline } from '../utils/sanitize-text.js';
 import type ImapService from './imap.service.js';
 import {
@@ -481,8 +481,8 @@ export default class SmtpService {
         '',
       ].join('\n');
 
-      const originalBody = original.bodyText ?? original.bodyHtml ?? '';
-      fullBody = (options.body ?? '') + forwardHeader + originalBody;
+      // An HTML-only original as text: raw tags are unreadable in a plain-text mail.
+      fullBody = (options.body ?? '') + forwardHeader + originalAsText(original);
     }
 
     // Reattach the original's parts. Fetching happens before anything goes
