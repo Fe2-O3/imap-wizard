@@ -8,6 +8,10 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ## [Unreleased]
 
+### Added
+
+- Approval step (opt-in). With `require_approval = true` under `[settings]` (env `MCP_EMAIL_REQUIRE_APPROVAL`), the server asks you in a form before it sends mail, deletes for good or creates a forwarding rule. Only your "Yes" to that exact message sends it. If your app cannot show the form, or you do not answer, the mail is saved in Drafts; if you decline, nothing is saved. Scheduled mail asks when it is scheduled. Over `imap-wizard http` it cannot ask, so mail is always saved as a draft. The `imap-wizard send` command does not ask. Off by default; setup offers it when you turn on sending.
+
 ## [0.3.8] — 2026-12-30
 
 ### Added
