@@ -44,12 +44,19 @@ import {
   makeKeychainSentinel,
 } from '../security/keychain.js';
 
-import { DEFAULT_TOOL_GROUPS, normalizeToolGroups } from '../tools/toolsets.js';
+import { normalizeToolGroups } from '../tools/toolsets.js';
 import type { AccountConfig, ToolGroup } from '../types/index.js';
 import ensureInteractive from './guard.js';
 import { buildServerEntry, runInstall } from './install-commands.js';
 import { detectProvider } from './providers.js';
-import { afterToolChoice, TOOL_PICK_MESSAGE, toolGroupOptions } from './tools-commands.js';
+import {
+  afterToolChoice,
+  SEND_ANSWERS,
+  SEND_QUESTION,
+  startingTicks,
+  TOOL_PICK_MESSAGE,
+  toolGroupOptions,
+} from './tools-commands.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -610,10 +617,20 @@ async function addAccount(): Promise<void> {
   // 5. On a first setup, ask what the AI may do. Later changes: `imap-wizard tools`.
   let toolGroups: ToolGroup[] | undefined;
   if (!existingConfig) {
+    // Sending first, as its own question: nothing about it is decided for them.
+    const maySend = await select<boolean>({
+      message: SEND_QUESTION,
+      options: SEND_ANSWERS.map((answer) => ({ ...answer })),
+      initialValue: false,
+    });
+    if (isCancel(maySend)) {
+      cancel('Setup cancelled. Nothing was saved.');
+      return;
+    }
     const picked = await multiselect<ToolGroup>({
       message: TOOL_PICK_MESSAGE,
       options: toolGroupOptions(),
-      initialValues: [...DEFAULT_TOOL_GROUPS],
+      initialValues: startingTicks(maySend),
       required: false,
     });
     if (isCancel(picked)) {

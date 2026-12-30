@@ -13,7 +13,7 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 - If no email account is set up yet, or `config.toml` has a mistake, your AI app no longer just shows "failed to connect". The server starts with no mail access and one tool that tells the assistant what is wrong and which command to run, such as `npx -y imap-wizard account add`. In a terminal it still prints the problem and stops.
 - A mistake in `config.toml` is now reported as one plain line per problem, for example `accounts.0.email: Invalid email address`. It used to print a block of JSON.
 - An empty or relative `XDG_CONFIG_HOME` (or the data, state and cache ones) is now ignored, as the XDG rules say. Before, the config was looked for in the folder the server was started from.
-- `MCP_EMAIL_READ_ONLY=true` in your AI app's settings now works when you also have a `config.toml`. It used to be ignored without a warning, so an entry you had marked read-only could still send and delete. `MCP_EMAIL_TOOLS` and `MCP_EMAIL_TOOLSET` work the same way now, so each AI app can have its own tool list. The server names any other `MCP_EMAIL_*` variable it does not use.
+- `MCP_EMAIL_READ_ONLY=true` in your AI app's settings now works when you also have a `config.toml`. It used to be ignored without a warning, so an entry you had marked read-only could still send and delete. It can only turn read-only on. Other `MCP_EMAIL_*` variables are still not used when a config file exists, and the server now names them so you know.
 
 - `get_thread` now takes the email's ID (`emailId`), like the other tools. Before, it needed the Message-ID header, and an ID given by mistake returned a "thread" of unrelated mail. The Message-ID still works.
 - A tool call no longer fails because the email ID was passed under another tool's name for it. The tools call it `emailId`, `id` or `email_id`, and each now accepts all three. An ID or a length limit given as a number or as text is accepted either way.
@@ -22,10 +22,15 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 - Emails that arrived in the same second are now listed newest first, like the rest of the list. They used to come out oldest first inside each page. An email whose sender's clock was wrong no longer jumps out of place either.
 
+### Added
+
+- Setup now asks one plain question before the tick boxes: may your AI send email as you? Both answers say what happens. "No" means it writes drafts and you press send. After any tool choice, in setup or in `imap-wizard tools`, a line says whether sending is on.
+- If every tool is on, the server log says that `imap-wizard tools` can shorten the list and what that saves (about 18,000 tokens for all 61 tools, about 11,000 for the 29 that setup starts with). Nothing changes unless you choose it. An update never removes tools.
+
 ### Changed
 
-- Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 20,000. Set `format="full"` for the original.
-- Long emails are cut at 20,000 characters in `get_email`, and at 8,000 per message in `get_emails` and `get_thread`. The cut says how much is left. Read on with the new `offset` setting of `get_email`, or set `maxLength` yourself.
+- Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 29,000, with nothing left out but the markup. Set `format="full"` for the original.
+- Only very long emails are cut: at 100,000 characters in `get_email`, and at 20,000 per message in `get_emails` and `get_thread`. An ordinary email comes back whole, as before. A cut says how much is left. Read on with the new `offset` setting of `get_email`, or set `maxLength` yourself.
 
 ## [0.3.8] — 2026-12-30
 

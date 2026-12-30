@@ -11,11 +11,16 @@ import { stripHtml } from '../utils/html.js';
 
 export type BodyFormat = 'full' | 'text' | 'stripped';
 
-/** Characters of one body returned by get_email when no maxLength is given. */
-export const DEFAULT_BODY_CHARS = 20_000;
+/**
+ * Characters of one body returned by get_email when no maxLength is given.
+ * Set high on purpose: an ordinary email, even a long newsletter, comes back
+ * whole, as it always did. The cap is there for the multi-megabyte body that
+ * would fill a model's context in one call.
+ */
+export const DEFAULT_BODY_CHARS = 100_000;
 
 /** Characters per message returned by get_emails and get_thread when no maxLength is given. */
-export const DEFAULT_BATCH_BODY_CHARS = 8_000;
+export const DEFAULT_BATCH_BODY_CHARS = 20_000;
 
 /** Removes quoted reply chains and signatures from plain text. */
 export function stripReplyChain(text: string): string {

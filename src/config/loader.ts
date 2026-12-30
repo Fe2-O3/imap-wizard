@@ -506,51 +506,32 @@ export async function loadRawConfig(configPath?: string): Promise<RawAppConfig> 
 }
 
 /**
- * The three switches an MCP client entry may set beside a config.toml:
- * MCP_EMAIL_READ_ONLY, MCP_EMAIL_TOOLS and MCP_EMAIL_TOOLSET.
+ * MCP_EMAIL_READ_ONLY set in an MCP client entry beside a config.toml.
  *
- * People put these in the "env" block of one AI app to give that app less than
- * the file allows (a read-only entry, a shorter tool list). Ignoring them
- * without a word left a server that the person believed was read-only with
- * every write tool on. Read-only can only be turned on here, never off. The
- * tool choice replaces the one in the file, and a line says so.
+ * People put it in the "env" block of one AI app to make that app read-only.
+ * Ignoring it without a word left a server its owner believed was read-only
+ * with every write tool on. It can only turn read-only on, never off, so it
+ * can never give an install more than its config file allows.
  */
 function withEnvSwitches(raw: RawAppConfig, filePath: string): RawAppConfig {
-  const { env } = process;
   const settings: Record<string, unknown> = isPlainObject(raw.settings) ? { ...raw.settings } : {};
-  const notes: string[] = [];
-
-  if (envBool('MCP_EMAIL_READ_ONLY', false) && settings.read_only !== true) {
-    settings.read_only = true;
-    notes.push('MCP_EMAIL_READ_ONLY turns read-only mode on');
-  }
-  if (env.MCP_EMAIL_TOOLS !== undefined) {
-    settings.tools = env.MCP_EMAIL_TOOLS.split(',')
-      .map((group) => group.trim())
-      .filter(Boolean);
-    notes.push('MCP_EMAIL_TOOLS replaces settings.tools');
-  }
-  if (env.MCP_EMAIL_TOOLSET !== undefined && env.MCP_EMAIL_TOOLSET.trim() !== '') {
-    settings.toolset = env.MCP_EMAIL_TOOLSET.trim();
-    notes.push('MCP_EMAIL_TOOLSET replaces settings.toolset');
-  }
-
-  if (notes.length === 0) return raw;
-  console.error(`Note: ${notes.join('; ')} (set in the environment, over ${filePath}).`);
+  if (!envBool('MCP_EMAIL_READ_ONLY', false) || settings.read_only === true) return raw;
+  settings.read_only = true;
+  console.error(
+    `Note: MCP_EMAIL_READ_ONLY turns read-only mode on (set in the environment, over ${filePath}).`,
+  );
   return { ...raw, settings } as RawAppConfig;
 }
 
-/** Variables that carry the account. With a config file and no full set of them, they do nothing. */
-const ENV_SWITCHES = new Set(['MCP_EMAIL_READ_ONLY', 'MCP_EMAIL_TOOLS', 'MCP_EMAIL_TOOLSET']);
-
 /**
- * With a config file in charge, every MCP_EMAIL_* variable except the three
- * switches above is ignored. Say so once, by name, so a setting someone
+ * With a config file in charge, every other MCP_EMAIL_* variable is ignored,
+ * as it always was: the file decides, so a leftover variable can never widen
+ * or change what an install does. Say so once, by name, so a setting someone
  * believes is active is not silently dropped. Values are never printed.
  */
 function warnIgnoredEnvSettings(filePath: string): void {
   const ignored = Object.keys(process.env)
-    .filter((key) => key.startsWith('MCP_EMAIL_') && !ENV_SWITCHES.has(key))
+    .filter((key) => key.startsWith('MCP_EMAIL_') && key !== 'MCP_EMAIL_READ_ONLY')
     .sort();
   if (ignored.length === 0) return;
   console.error(
@@ -587,10 +568,7 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
       merged === envConfig
         ? 'the MCP_EMAIL_* environment variables'
         : `the MCP_EMAIL_* environment variables and ${filePath}`,
-      () =>
-        AppConfigFileSchema.parse(
-          merged === envConfig ? merged : withEnvSwitches(merged, filePath),
-        ),
+      () => AppConfigFileSchema.parse(merged),
     );
     // Read-only from either place wins: it only ever takes power away.
     if (envConfig.settings.read_only) validated.settings.read_only = true;
@@ -797,7 +775,7 @@ rate_limit = 10  # max emails per minute per account
 idle_exit = 0  # seconds without MCP requests before the stdio server exits (0 = never)
 read_only = false  # set to true to disable all write operations
 toolset = "full"  # "full" (all tools), "core" (everyday mail work) or "minimal" (triage and read)
-# tools = ["read", "send", "organize"]  # pick tool groups instead; run 'imap-wizard tools'
+# tools = ["drafts", "send", "tidy"]  # pick tool groups instead; run 'imap-wizard tools'
 
 [settings.send]
 max_attachment_mb = 25  # base64-encoded attachment total per message, MB

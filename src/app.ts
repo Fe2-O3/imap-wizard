@@ -281,6 +281,16 @@ export function startBackgroundServices(
       // stopped flag at each resume point, or it outlives its own teardown
       // and keeps the event loop alive forever.
       if (stopped) return;
+      const { tools, toolset, readOnly } = services.config.settings;
+      if (!tools && toolset === 'full' && !readOnly) {
+        // An offer, never a switch: an update does not take tools away.
+        await mcpLog(
+          'info',
+          'server',
+          "Every tool is on (61, about 18,000 tokens of your AI app's memory). " +
+            "To pick a shorter list, such as no sending or deleting, run 'imap-wizard tools'. Nothing changes unless you do.",
+        );
+      }
       await mcpLog(
         'info',
         'server',

@@ -220,7 +220,9 @@ post exploits in public.
 
 ### Choosing tools
 
-Setup shows one screen of tick boxes, sorted by risk. Every feature is on the
+Setup first asks one plain question: may your AI send email as you? Say no
+and it writes drafts for you to send. Say yes and it can send on its own. Then
+it shows one screen of tick boxes, sorted by risk, with your answer filled in. Every feature is on the
 list, even the rare or risky ones, so you can see what exists. Safe ones start
 ticked. Press enter to keep them, or tick and untick first. Change the answer
 any time:
@@ -260,6 +262,12 @@ The older presets still work as shortcuts, via `settings.toolset` (env var
 | `"full"` (default) | 61 / 31 | Everything above, including filter rules |
 | `"core"` | 24 / 10 | Minimal, plus `get_emails`, `get_email_status`, mark, move, delete, `bulk_action`, labels, drafts, `forward_email`, `download_attachment`, `export_email` |
 | `"minimal"` | 8 / 6 | `list_accounts` `list_mailboxes` `list_emails` `search_emails` `get_email` `get_thread` `send_email` `reply_email` |
+
+An update never changes your tool list. If your config has no `tools` line
+you keep every tool, and the server log mentions once per start that
+`imap-wizard tools` can shorten the list (all 61 tool descriptions take about
+18,000 tokens of your AI app's memory; the 29 that setup starts with take
+about 11,000).
 
 `read_only` still hides every tool that changes mail, whatever you picked.
 Prompts and resources stay in every toolset.
@@ -368,15 +376,12 @@ If a `config.toml` exists too, the account comes from the variables but the
 `[settings]` still come from the file, and the server prints one line saying
 so.
 
-Three variables also work beside a `config.toml`, so one AI app can get less
-than the file allows. Put them in that app's `env` block:
-
-- `MCP_EMAIL_READ_ONLY=true` turns read-only mode on. It can never turn it off:
-  `read_only` turned on in either place wins.
-- `MCP_EMAIL_TOOLS` and `MCP_EMAIL_TOOLSET` replace the choice in the file.
-
-The server prints a line when one of them takes effect, and a warning that
-names any other `MCP_EMAIL_*` variable the file overrides.
+One variable also works beside a `config.toml`: `MCP_EMAIL_READ_ONLY=true`
+in an AI app's `env` block makes that app read-only. It can never turn
+read-only off: `read_only` turned on in either place wins. Every other
+`MCP_EMAIL_*` variable is ignored while the file is in charge, and the server
+prints a warning that names them, so a leftover variable never changes what
+your setup does.
 
 ### Docker
 

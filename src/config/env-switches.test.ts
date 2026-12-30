@@ -1,8 +1,8 @@
 /**
- * An MCP client entry can carry MCP_EMAIL_READ_ONLY, MCP_EMAIL_TOOLS or
- * MCP_EMAIL_TOOLSET in its "env" block while the account lives in config.toml.
- * These used to be ignored without a word whenever the file existed, so an
- * entry its owner believed was read-only ran with every write tool.
+ * An MCP client entry can carry MCP_EMAIL_READ_ONLY in its "env" block while
+ * the account lives in config.toml. It used to be ignored without a word
+ * whenever the file existed, so an entry its owner believed was read-only ran
+ * with every write tool. Other variables stay ignored, but are now named.
  */
 
 import fs from 'node:fs/promises';
@@ -83,29 +83,13 @@ describe('environment switches beside a config file', () => {
     await expect(loadConfig(file)).rejects.toThrow(/MCP_EMAIL_READ_ONLY/);
   });
 
-  it('MCP_EMAIL_TOOLS replaces the tool groups in the file', async () => {
-    process.env.MCP_EMAIL_TOOLS = 'tidy, calendar';
-    const config = await loadConfig(file);
-    expect(config.settings.tools).toEqual(['tidy', 'calendar']);
-    expect(printed()).toContain('MCP_EMAIL_TOOLS replaces settings.tools');
-  });
-
-  it('an empty MCP_EMAIL_TOOLS leaves only reading', async () => {
-    process.env.MCP_EMAIL_TOOLS = '';
-    expect((await loadConfig(file)).settings.tools).toEqual([]);
-  });
-
-  it('MCP_EMAIL_TOOLSET replaces the toolset in the file', async () => {
+  it('MCP_EMAIL_TOOLS and MCP_EMAIL_TOOLSET never change what the file chose, and are named', async () => {
+    process.env.MCP_EMAIL_TOOLS = 'send,delete,rules';
     process.env.MCP_EMAIL_TOOLSET = 'minimal';
-    expect((await loadConfig(file)).settings.toolset).toBe('minimal');
-  });
-
-  it('refuses an unknown tool group or toolset', async () => {
-    process.env.MCP_EMAIL_TOOLS = 'everything';
-    await expect(loadConfig(file)).rejects.toThrow();
-    delete process.env.MCP_EMAIL_TOOLS;
-    process.env.MCP_EMAIL_TOOLSET = 'bogus';
-    await expect(loadConfig(file)).rejects.toThrow();
+    const config = await loadConfig(file);
+    expect(config.settings.tools).toEqual(['drafts', 'send']);
+    expect(config.settings.toolset).toBe('full');
+    expect(printed()).toContain('MCP_EMAIL_TOOLS, MCP_EMAIL_TOOLSET are set but not used');
   });
 
   it('names other variables that the file overrides, without printing their values', async () => {
@@ -117,7 +101,7 @@ describe('environment switches beside a config file', () => {
     expect(out).not.toContain('hunter2-secret');
   });
 
-  it('with the account in the environment too, the tool choice there wins over the file', async () => {
+  it('with the account in the environment too, settings still come from the file', async () => {
     process.env.MCP_EMAIL_ADDRESS = 'env@example.com';
     process.env.MCP_EMAIL_PASSWORD = 'env-pass';
     process.env.MCP_EMAIL_IMAP_HOST = 'imap.env.com';
@@ -125,6 +109,6 @@ describe('environment switches beside a config file', () => {
     process.env.MCP_EMAIL_TOOLS = 'tidy';
     const config = await loadConfig(file);
     expect(config.accounts[0]?.email).toBe('env@example.com');
-    expect(config.settings.tools).toEqual(['tidy']);
+    expect(config.settings.tools).toEqual(['drafts', 'send']);
   });
 });

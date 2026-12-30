@@ -956,7 +956,7 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Return at most this many characters of the body (default 20000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -1301,7 +1301,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Return at most this many characters of each body (default 8000).",
+              "description": "Return at most this many characters of each body (default 20000).",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -1547,7 +1547,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Return at most this many characters of each message body (default 8000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -3694,7 +3694,7 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Return at most this many characters of the body (default 20000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -4039,7 +4039,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Return at most this many characters of each body (default 8000).",
+              "description": "Return at most this many characters of each body (default 20000).",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -4285,7 +4285,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Return at most this many characters of each message body (default 8000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -5895,7 +5895,7 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Return at most this many characters of the body (default 20000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -6190,7 +6190,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Return at most this many characters of each body (default 8000).",
+              "description": "Return at most this many characters of each body (default 20000).",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -6428,7 +6428,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Return at most this many characters of each message body (default 8000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -7962,7 +7962,7 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Return at most this many characters of the body (default 20000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -8171,7 +8171,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Return at most this many characters of each message body (default 8000). A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
