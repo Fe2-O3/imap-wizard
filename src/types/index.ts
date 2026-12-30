@@ -325,6 +325,8 @@ export interface SendResult {
   /** Who a reply went to (replies only). */
   to?: string[];
   cc?: string[];
+  /** Recipients the server refused while it accepted the others. Absent when it took them all. */
+  rejected?: string[];
   /** Things the caller should be told about a send that did go out. */
   warnings?: string[];
 }

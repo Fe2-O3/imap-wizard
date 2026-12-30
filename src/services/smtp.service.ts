@@ -16,6 +16,7 @@ import { MAX_EMAIL_BODY_LENGTH, sanitizeTemplateVariable } from '../safety/valid
 import type { AccountConfig, DryRunPlan, SendResult } from '../types/index.js';
 import { stripHtml } from '../utils/html.js';
 import { quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
+import { sanitizeInline } from '../utils/sanitize-text.js';
 import type ImapService from './imap.service.js';
 import {
   type OutgoingAttachmentInput,
@@ -35,6 +36,28 @@ function toTransportAttachment(a: ResolvedOutgoingAttachment) {
     encoding: 'base64' as const,
     contentType: a.contentType,
     ...(a.cid ? { cid: a.cid, contentDisposition: 'inline' as const } : {}),
+  };
+}
+
+/**
+ * What to report when the server took the mail for some recipients and refused others.
+ * nodemailer does not treat that as an error, and neither may this: the others have the mail,
+ * and a retry would send it to them twice. (Idea from Mailoo 1a85408.)
+ */
+function partlyRefused(
+  rejected: string[] | undefined,
+  warnings: string[] = [],
+): Pick<SendResult, 'rejected' | 'warnings'> {
+  const refused = rejected?.length
+    ? [
+        `The server refused: ${rejected.map((r) => sanitizeInline(r, 320)).join(', ')}. ` +
+          'The other recipients got this email, so send it again only to the refused ones.',
+      ]
+    : [];
+  const all = [...refused, ...warnings];
+  return {
+    ...(rejected?.length ? { rejected } : {}),
+    ...(all.length > 0 ? { warnings: all } : {}),
   };
 }
 
@@ -187,6 +210,7 @@ export default class SmtpService {
       return {
         messageId: result.messageId ?? '',
         status: 'sent' as const,
+        ...partlyRefused(result.rejected),
       };
     });
   }
@@ -260,7 +284,7 @@ export default class SmtpService {
         cc: String(mailOptions.cc ?? '')
           .split(', ')
           .filter(Boolean),
-        ...(warnings.length > 0 ? { warnings } : {}),
+        ...partlyRefused(result.rejected, warnings),
       };
     });
   }
@@ -382,6 +406,7 @@ export default class SmtpService {
         return {
           messageId: result.messageId ?? '',
           status: 'sent' as const,
+          ...partlyRefused(result.rejected),
         };
       },
     );
@@ -713,11 +738,15 @@ export default class SmtpService {
     accountName: string,
     transport: Transporter,
     payload: Record<string, unknown>,
-  ): Promise<{ messageId?: string; message?: Buffer }> {
+  ): Promise<{ messageId?: string; rejected?: string[] }> {
     try {
-      return (await transport.sendMail(payload as never)) as {
+      const info = (await transport.sendMail(payload as never)) as {
         messageId?: string;
-        message?: Buffer;
+        rejected?: (string | { address: string })[];
+      };
+      return {
+        messageId: info.messageId,
+        rejected: info.rejected?.map((r) => (typeof r === 'string' ? r : r.address)),
       };
     } catch (err) {
       // A refused recipient or a server reply leaves the pool fine; closing it
@@ -768,7 +797,7 @@ export default class SmtpService {
     return {
       messageId: result.messageId ?? '',
       status: 'sent',
-      ...(warnings.length > 0 ? { warnings } : {}),
+      ...partlyRefused(result.rejected, warnings),
     };
   }
 

@@ -11,7 +11,7 @@ import path from 'node:path';
 
 import { SCHEDULED_DIR, SCHEDULED_SENT_DIR } from '../config/xdg.js';
 import audit from '../safety/audit.js';
-import type { ScheduledEmail } from '../types/index.js';
+import type { ScheduledEmail, SendResult } from '../types/index.js';
 import type ImapService from './imap.service.js';
 import type SmtpService from './smtp.service.js';
 import { UncertainSendError } from './smtp.service.js';
@@ -385,7 +385,7 @@ export default class SchedulerService {
     }
     // From here on, filePath is stale — use lockPath until we move to sent/
 
-    let sendResult: { messageId: string };
+    let sendResult: SendResult;
     try {
       // Send — preserve threading headers
       sendResult = await this.smtpService.sendEmail(job.account, {
@@ -409,11 +409,22 @@ export default class SchedulerService {
     job.sentMessageId = sendResult.messageId;
     delete job.sendingAt;
     delete job.retryAfter;
+    // The job is done, but the owner has to hear who did not get it.
+    if (sendResult.rejected?.length) {
+      const refused = (sendResult.warnings ?? []).join(' ');
+      job.lastError = refused;
+      result.errors.push(`${file}: ${refused}`);
+    }
     result.sent += 1;
     void audit.log(
       'scheduled_send',
       job.account,
-      { scheduleId: job.id, to: job.to, subject: job.subject },
+      {
+        scheduleId: job.id,
+        to: job.to,
+        subject: job.subject,
+        ...(sendResult.rejected?.length ? { rejected: sendResult.rejected } : {}),
+      },
       'ok',
     );
 

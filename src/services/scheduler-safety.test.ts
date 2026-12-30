@@ -232,3 +232,25 @@ describe('old job files', () => {
     expect((await service(send).checkAndSend()).sent).toBe(1);
   });
 });
+
+describe('a scheduled mail the server refused for some recipients', () => {
+  it('is sent once, and says who did not get it', async () => {
+    await put(job({ to: ['x@example.invalid', 'gone@example.invalid'] }));
+    const send = vi.fn().mockResolvedValue({
+      messageId: '<m@x>',
+      status: 'sent',
+      rejected: ['gone@example.invalid'],
+      warnings: ['The server refused: gone@example.invalid.'],
+    });
+    const result = await service(send).checkAndSend();
+    expect(result.sent).toBe(1);
+    expect(result.errors.join()).toContain('gone@example.invalid');
+    const record = JSON.parse(
+      await fs.readFile(path.join(SCHEDULED_SENT_DIR, `${ID}.json`), 'utf-8'),
+    ) as ScheduledEmail;
+    expect(record.status).toBe('sent');
+    expect(record.lastError).toContain('gone@example.invalid');
+    await service(send).checkAndSend();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
