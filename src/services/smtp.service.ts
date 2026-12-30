@@ -432,6 +432,14 @@ export default class SmtpService {
     const extraAttachments = await this.resolveAttachments(account, options.attachments);
     const original = await this.imapService.getEmail(accountName, options.emailId, options.mailbox);
 
+    // Forwarding what little was read would look complete to the recipient.
+    if (original.bodyIncomplete) {
+      throw new Error(
+        `The text of email ${options.emailId} could not be read in full, so it was not forwarded. ` +
+          'Try again, or save it with export_email and attach the file.',
+      );
+    }
+
     const subject = FORWARD_PREFIX.test(original.subject)
       ? original.subject
       : `Fwd: ${original.subject}`;
@@ -831,6 +839,15 @@ export default class SmtpService {
       mailbox,
     );
 
+    // The draft goes to Trash once it is sent, so a part that could not be read would be
+    // lost and the recipient would get a blank or cut mail. (Mailoo ddd1905.)
+    if (draft.bodyIncomplete) {
+      throw new Error(
+        `The text of draft ${draftId} could not be read in full, so it was not sent. ` +
+          'The draft is unchanged: try again, or send it from your mail app.',
+      );
+    }
+
     const account = this.connections.getAccount(accountName);
 
     const to = draft.to.map((a) => a.address).join(', ');
@@ -844,7 +861,17 @@ export default class SmtpService {
       String(draftId),
       draftsPath,
       this.sendLimitMb(account) * 1024 * 1024,
+      { wholeDraft: true },
     );
+    // Only an image the HTML really shows goes out tied to it. Some apps give every file a
+    // Content-ID, and a document filed that way is hidden by the recipient's app.
+    const html = draft.bodyHtml ?? '';
+    const attachments = draftAttachments.map(({ cid, ...file }) => ({
+      ...file,
+      ...(cid && [cid, encodeURIComponent(cid)].some((id) => html.includes(`cid:${id}`))
+        ? { cid }
+        : {}),
+    }));
 
     const mailOptions = {
       from: account.fullName ? { name: account.fullName, address: account.email } : account.email,
@@ -858,7 +885,7 @@ export default class SmtpService {
       ...(draft.bodyHtml
         ? { html: draft.bodyHtml, text: draft.bodyText ?? stripHtml(draft.bodyHtml) }
         : { text: draft.bodyText ?? '' }),
-      ...(draftAttachments.length > 0 ? { attachments: draftAttachments } : {}),
+      ...(attachments.length > 0 ? { attachments } : {}),
       disableFileAccess: true,
       disableUrlAccess: true,
     };

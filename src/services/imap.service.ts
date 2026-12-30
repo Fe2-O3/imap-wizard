@@ -110,6 +110,23 @@ interface AttachmentPart {
   partPath: string;
 }
 
+interface DraftFilePart extends Omit<AttachmentPart, 'filename'> {
+  filename?: string;
+  disposition: 'attachment' | 'inline';
+  /** Content-ID without its angle brackets: what the HTML names in `cid:`. */
+  cid?: string;
+}
+
+/** A part of a stored message, in the shape nodemailer attaches it. */
+export interface FetchedAttachment {
+  filename?: string;
+  content: string;
+  contentType: string;
+  encoding: 'base64';
+  contentDisposition?: 'attachment' | 'inline';
+  cid?: string;
+}
+
 type StructureNode = Record<string, unknown>;
 
 /** The file name a part carries: Content-Disposition `filename`, else the Content-Type `name`. */
@@ -187,6 +204,38 @@ function attachmentParts(bodyStructure: unknown): AttachmentPart[] {
         typeof node.type === 'string' ? node.type.toLowerCase() : 'application/octet-stream',
       size: (node.size as number) ?? 0,
       partPath: path || (single ? '1' : ''),
+    }));
+}
+
+/**
+ * What a draft holds besides the text that becomes the body of the sent mail. The draft goes to
+ * Trash once it is sent, so unlike `attachmentParts` this leaves nothing out: inline images,
+ * calendar parts and unnamed parts count too. An attached message is one file, not its parts.
+ * (Adapted from Mailoo 84ecd4b.)
+ */
+function draftFileParts(bodyStructure: unknown): DraftFilePart[] {
+  const { first, second } = selectBodyGroups(collectTextParts(bodyStructure));
+  const body = new Set([...first, ...second].map((p) => p.path));
+  const leaves = (node: StructureNode, path: string): { node: StructureNode; path: string }[] => {
+    const own = (node.part as string | undefined) ?? path;
+    if (isMultipartNode(node)) {
+      return ((node.childNodes ?? []) as StructureNode[]).flatMap((child, i) =>
+        leaves(child, own ? `${own}.${i + 1}` : String(i + 1)),
+      );
+    }
+    return [{ node, path: own || '1' }];
+  };
+  if (!bodyStructure || typeof bodyStructure !== 'object') return [];
+  return leaves(bodyStructure as StructureNode, '')
+    .filter(({ node, path }) => !(isTextNode(node) && body.has(path)))
+    .map(({ node, path }) => ({
+      filename: partFilename(node),
+      mimeType:
+        typeof node.type === 'string' ? node.type.toLowerCase() : 'application/octet-stream',
+      size: (node.size as number) ?? 0,
+      partPath: path,
+      disposition: node.disposition === 'attachment' ? 'attachment' : 'inline',
+      ...(typeof node.id === 'string' && node.id ? { cid: node.id.replace(/^<|>$/g, '') } : {}),
     }));
 }
 
@@ -361,6 +410,8 @@ interface TextPart {
   /** Content subtype: "plain" | "html" | … (derived from the full MIME type) */
   subtype: string;
   size: number;
+  /** The server says the part holds nothing, as opposed to giving no size. */
+  empty?: boolean;
 }
 
 /**
@@ -424,6 +475,7 @@ function textPartsIn(
       path,
       subtype,
       size: typeof bs.size === 'number' ? bs.size : 0,
+      ...(bs.size === 0 ? { empty: true } : {}),
     });
   }
 
@@ -527,7 +579,8 @@ export async function fetchBodyBundle(
     try {
       const section = isSinglePart && target.path === '1' ? 'TEXT' : target.path;
       const part = await client.download(String(uid), section, { uid: true });
-      if (!part?.content) return undefined;
+      // Some servers answer NIL for a part that is empty, which is not a missing part.
+      if (!part?.content) return target.empty ? '' : undefined;
       const chunks: Buffer[] = [];
       // eslint-disable-next-line no-restricted-syntax
       for await (const chunk of part.content) {
@@ -2724,9 +2777,9 @@ export default class ImapService {
     emailId: string,
     mailbox = 'INBOX',
     maxTotalEncodedBytes = 25 * 1024 * 1024,
-  ): Promise<
-    Array<{ filename: string; content: string; contentType: string; encoding: 'base64' }>
-  > {
+    /** For a draft about to be sent: every part that is not its text, inline images included. */
+    { wholeDraft = false }: { wholeDraft?: boolean } = {},
+  ): Promise<FetchedAttachment[]> {
     const uid = parseUid(emailId);
     const client = await this.connections.getImapClient(accountName);
 
@@ -2742,32 +2795,31 @@ export default class ImapService {
         throw new Error(`Email ${emailId} not found in ${mailbox}`);
       }
 
-      const parts = attachmentParts(msg.bodyStructure);
+      const parts: (AttachmentPart | DraftFilePart)[] = wholeDraft
+        ? draftFileParts(msg.bodyStructure)
+        : attachmentParts(msg.bodyStructure);
       if (parts.length === 0) return [];
 
       const totalEncodedBytes = parts.reduce((sum, part) => sum + Math.ceil(part.size / 3) * 4, 0);
       if (totalEncodedBytes > maxTotalEncodedBytes) {
         const maxTotalMb = Math.floor(maxTotalEncodedBytes / (1024 * 1024));
         throw new Error(
-          `Original carries about ${Math.ceil(totalEncodedBytes / 1024 / 1024)}MB of ` +
+          `${wholeDraft ? 'The draft' : 'Original'} carries about ${Math.ceil(totalEncodedBytes / 1024 / 1024)}MB of ` +
             `base64-encoded attachments, exceeding the ${maxTotalMb}MB outbound limit. ` +
-            `Forward without attachments or send them another way.`,
+            `${wholeDraft ? 'Remove some' : 'Forward without attachments'} or send them another way.`,
         );
       }
 
-      const out: Array<{
-        filename: string;
-        content: string;
-        contentType: string;
-        encoding: 'base64';
-      }> = [];
+      const out: FetchedAttachment[] = [];
 
       for (const part of parts) {
         if (!part.partPath) continue;
         // eslint-disable-next-line no-await-in-loop
         const downloadResult = await client.download(String(uid), part.partPath, { uid: true });
         if (!downloadResult?.content) {
-          throw new Error(`Failed to download attachment "${part.filename}"`);
+          throw new Error(
+            `Failed to download attachment "${part.filename ?? `part ${part.partPath}`}"`,
+          );
         }
 
         const chunks: Buffer[] = [];
@@ -2776,12 +2828,20 @@ export default class ImapService {
           chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         }
         const content = Buffer.concat(chunks);
+        if (wholeDraft && content.length === 0 && part.size > 0) {
+          throw new Error(
+            `The server returned no content for "${part.filename ?? `part ${part.partPath}`}"`,
+          );
+        }
 
         out.push({
           filename: part.filename,
           content: content.toString('base64'),
           contentType: part.mimeType,
           encoding: 'base64',
+          ...('disposition' in part
+            ? { contentDisposition: part.disposition, ...(part.cid ? { cid: part.cid } : {}) }
+            : {}),
         });
       }
 
