@@ -15,6 +15,9 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 - An empty or relative `XDG_CONFIG_HOME` (or the data, state and cache ones) is now ignored, as the XDG rules say. Before, the config was looked for in the folder the server was started from.
 - `MCP_EMAIL_READ_ONLY=true` in your AI app's settings now works when you also have a `config.toml`. It used to be ignored without a warning, so an entry you had marked read-only could still send and delete. `MCP_EMAIL_TOOLS` and `MCP_EMAIL_TOOLSET` work the same way now, so each AI app can have its own tool list. The server names any other `MCP_EMAIL_*` variable it does not use.
 
+- `get_thread` now takes the email's ID (`emailId`), like the other tools. Before, it needed the Message-ID header, and an ID given by mistake returned a "thread" of unrelated mail. The Message-ID still works.
+- A tool call no longer fails because the email ID was passed under another tool's name for it. The tools call it `emailId`, `id` or `email_id`, and each now accepts all three. An ID or a length limit given as a number or as text is accepted either way.
+
 ### Changed
 
 - Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 20,000. Set `format="full"` for the original.

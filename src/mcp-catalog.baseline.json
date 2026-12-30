@@ -1531,6 +1531,10 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
               "default": "text",
               "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
@@ -1549,7 +1553,7 @@
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -1558,7 +1562,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -4265,6 +4269,10 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
               "default": "text",
               "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
@@ -4283,7 +4291,7 @@
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -4292,7 +4300,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -6404,6 +6412,10 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
               "default": "text",
               "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
@@ -6422,7 +6434,7 @@
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -6431,7 +6443,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -8143,6 +8155,10 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
               "default": "text",
               "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
@@ -8161,7 +8177,7 @@
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -8170,7 +8186,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",

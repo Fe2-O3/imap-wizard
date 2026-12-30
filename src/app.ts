@@ -33,6 +33,7 @@ import SieveService from './services/sieve.service.js';
 import SmtpService from './services/smtp.service.js';
 import TemplateService from './services/template.service.js';
 import WatcherService from './services/watcher.service.js';
+import { acceptIdAliases } from './tools/id-aliases.js';
 import registerAllTools from './tools/register.js';
 import type { AppConfig } from './types/index.js';
 
@@ -180,7 +181,8 @@ export function buildServer(services: AppServices): McpServer {
   const server = createServer();
 
   registerAllTools(
-    server,
+    // Every tool takes emailId, id or email_id for the email it acts on.
+    acceptIdAliases(server),
     services.connections,
     services.imapService,
     services.smtpService,

@@ -209,7 +209,7 @@ export default function registerEmailsTools(
           .describe(
             'Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)',
           ),
-        maxLength: z
+        maxLength: z.coerce
           .number()
           .int()
           .min(100)
@@ -350,7 +350,7 @@ export default function registerEmailsTools(
           .describe(
             'Body format (default: text — strips HTML for efficient AI reading). Use stripped to also remove quoted replies.',
           ),
-        maxLength: z
+        maxLength: z.coerce
           .number()
           .int()
           .min(100)
