@@ -204,23 +204,14 @@ read_only = true
       expect(config.settings.readOnly).toBe(true);
     });
 
-    it('reads the toolset from MCP_EMAIL_TOOLSET', async () => {
+    it('reads the toolset from MCP_EMAIL_TOOLSET and defaults to full', async () => {
       process.env.MCP_EMAIL_ADDRESS = 'env@example.com';
       process.env.MCP_EMAIL_PASSWORD = 'env-pass';
       process.env.MCP_EMAIL_IMAP_HOST = 'imap.env.com';
       process.env.MCP_EMAIL_SMTP_HOST = 'smtp.env.com';
 
       const missing = path.join(tmpDir, 'nonexistent.toml');
-      // Nothing chosen: the starting groups, not every tool.
-      const unset = (await loadConfig(missing)).settings;
-      expect(unset.toolsDefaulted).toBe(true);
-      expect(unset.tools).toEqual(['read', 'drafts', 'tidy', 'calendar']);
-
-      process.env.MCP_EMAIL_TOOLSET = 'full';
-      const full = (await loadConfig(missing)).settings;
-      expect(full.toolset).toBe('full');
-      expect(full.tools).toBeUndefined();
-      expect(full.toolsDefaulted).toBeUndefined();
+      expect((await loadConfig(missing)).settings.toolset).toBe('full');
 
       process.env.MCP_EMAIL_TOOLSET = 'minimal';
       expect((await loadConfig(missing)).settings.toolset).toBe('minimal');

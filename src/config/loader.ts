@@ -15,14 +15,7 @@ import {
   keychainGet,
   keychainSentinelAccount,
 } from '../security/keychain.js';
-import { DEFAULT_TOOL_GROUPS } from '../tools/toolsets.js';
-import type {
-  AccountConfig,
-  AppConfig,
-  HookRule,
-  OAuth2Config,
-  ToolGroup,
-} from '../types/index.js';
+import type { AccountConfig, AppConfig, HookRule, OAuth2Config } from '../types/index.js';
 import { ConfigMissingError, checkConfig } from './config-error.js';
 import resolvePasswordCommand from './password-command.js';
 import type { RawAccountConfig, RawAppConfig } from './schema.js';
@@ -97,9 +90,7 @@ function loadFromEnv(): RawAppConfig | null {
       },
       idle_exit: parseInt(process.env.MCP_EMAIL_IDLE_EXIT ?? '0', 10),
       read_only: envBool('MCP_EMAIL_READ_ONLY', false),
-      ...(process.env.MCP_EMAIL_TOOLSET !== undefined && process.env.MCP_EMAIL_TOOLSET.trim() !== ''
-        ? { toolset: process.env.MCP_EMAIL_TOOLSET.trim() as 'full' | 'core' | 'minimal' }
-        : {}),
+      toolset: (process.env.MCP_EMAIL_TOOLSET ?? 'full') as 'full' | 'core' | 'minimal',
       ...(process.env.MCP_EMAIL_TOOLS !== undefined
         ? {
             tools: process.env.MCP_EMAIL_TOOLS.split(',')
@@ -202,26 +193,6 @@ function loadFromEnv(): RawAppConfig | null {
         sieve: sieveFromEnv(),
       },
     ],
-  };
-}
-
-/**
- * The tool groups to register. A config that names neither `tools` nor
- * `toolset` gets the groups setup starts with, not every tool: 61 tool
- * definitions cost an assistant about 18,000 tokens before it reads any mail,
- * and sending and deleting should be something a person turned on. The
- * sign-in code tool keeps following [settings.verification] there, as it
- * always has without a `tools` list.
- */
-function toolChoice(settings: RawAppConfig['settings']): {
-  tools?: ToolGroup[];
-  toolsDefaulted?: boolean;
-} {
-  if (settings.tools) return { tools: settings.tools };
-  if (settings.toolset !== undefined) return {};
-  return {
-    tools: [...DEFAULT_TOOL_GROUPS, ...(settings.verification.enabled ? (['codes'] as const) : [])],
-    toolsDefaulted: true,
   };
 }
 
@@ -394,8 +365,8 @@ async function normalizeConfig(raw: RawAppConfig): Promise<AppConfig> {
       },
       idleExit: raw.settings.idle_exit,
       readOnly: raw.settings.read_only,
-      toolset: raw.settings.toolset ?? 'full',
-      ...toolChoice(raw.settings),
+      toolset: raw.settings.toolset,
+      ...(raw.settings.tools ? { tools: raw.settings.tools } : {}),
       cache: {
         enabled: raw.settings.cache.enabled,
         mailboxes: raw.settings.cache.mailboxes,
@@ -825,10 +796,8 @@ export function generateTemplate(): string {
 rate_limit = 10  # max emails per minute per account
 idle_exit = 0  # seconds without MCP requests before the stdio server exits (0 = never)
 read_only = false  # set to true to disable all write operations
-# Which tools your AI gets. With neither line below, the starting tools are on:
-# reading, drafts, tidying up and calendar. Sending and deleting are off.
-# tools = ["drafts", "send", "tidy"]  # pick tool groups; or run 'imap-wizard tools'
-# toolset = "full"  # a preset instead: "full" (all tools), "core" or "minimal"
+toolset = "full"  # "full" (all tools), "core" (everyday mail work) or "minimal" (triage and read)
+# tools = ["read", "send", "organize"]  # pick tool groups instead; run 'imap-wizard tools'
 
 [settings.send]
 max_attachment_mb = 25  # base64-encoded attachment total per message, MB

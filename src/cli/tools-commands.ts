@@ -44,8 +44,7 @@ Subcommands:
   show            Show what is on now
   set <groups>    Set groups without prompts, comma-separated
                   (${TOOL_GROUP_NAMES.join(', ')})
-  reset           Drop the choice and go back to the toolset preset,
-                  or to the starting set when no toolset is set
+  reset           Drop the choice and go back to the toolset preset
 
 Restart your AI app after a change so it sees the new tool list.
 `);
@@ -82,9 +81,6 @@ export function currentGroups(settings: RawAppConfig['settings']): ToolGroup[] {
   if (settings.toolset === 'core') {
     return normalizeToolGroups(['drafts', 'send', 'tidy', 'delete', ...codes]);
   }
-  // Nothing chosen: the server runs the starting groups.
-  if (settings.toolset === undefined)
-    return normalizeToolGroups([...DEFAULT_TOOL_GROUPS, ...codes]);
   return normalizeToolGroups([...TOOL_GROUP_NAMES.filter((g) => g !== 'codes'), ...codes]);
 }
 
@@ -150,11 +146,6 @@ export function describeChoice(settings: RawAppConfig['settings']): string {
     const groups = normalizeToolGroups(settings.tools);
     const labels = groups.map((g) => TOOL_GROUPS[g].label.toLowerCase());
     return `${labels.join(', ')} (${countTools(groups)} of ${TOTAL_TOOLS} tools)`;
-  }
-  if (settings.toolset === undefined) {
-    const groups = currentGroups(settings);
-    const labels = groups.map((g) => TOOL_GROUPS[g].label.toLowerCase());
-    return `the starting set: ${labels.join(', ')} (${countTools(groups)} of ${TOTAL_TOOLS} tools)`;
   }
   const count =
     settings.toolset === 'minimal'

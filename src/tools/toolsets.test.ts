@@ -130,8 +130,8 @@ describe('toolset registration', () => {
 });
 
 describe('toolset setting', () => {
-  it('is unset by default, so the loader can tell "full" from nothing chosen', () => {
-    expect(SettingsSchema.parse({}).toolset).toBeUndefined();
+  it('defaults to full', () => {
+    expect(SettingsSchema.parse({}).toolset).toBe('full');
   });
 
   it.each(['full', 'core', 'minimal'])('accepts %s', (value) => {
