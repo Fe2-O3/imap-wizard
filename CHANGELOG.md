@@ -8,6 +8,11 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 ## [Unreleased]
 
+### Changed
+
+- Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 20,000. Set `format="full"` for the original.
+- Long emails are cut at 20,000 characters in `get_email`, and at 8,000 per message in `get_emails` and `get_thread`. The cut says how much is left. Read on with the new `offset` setting of `get_email`, or set `maxLength` yourself.
+
 ## [0.3.8] — 2026-12-30
 
 ### Added

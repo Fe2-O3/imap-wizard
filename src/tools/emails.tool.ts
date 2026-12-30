@@ -8,8 +8,13 @@ import { delimitUntrusted, UNTRUSTED_STRUCTURED } from '../safety/untrusted-cont
 import type ImapService from '../services/imap.service.js';
 import type { Email, EmailMeta } from '../types/index.js';
 import { formatBulk } from '../utils/bulk-headers.js';
-import { stripHtml } from '../utils/html.js';
 import offlineNotice, { incompleteBodyNotice } from '../utils/offline-notice.js';
+import {
+  applyBodyFormat,
+  type BodyFormat,
+  DEFAULT_BATCH_BODY_CHARS,
+  DEFAULT_BODY_CHARS,
+} from './body-format.js';
 import toEmailDetail from './email-detail.js';
 import {
   emailBatchOutputSchema,
@@ -48,64 +53,6 @@ function formatEmailMeta(email: EmailMeta): string {
   return `[${email.id}] ${flags} ${email.subject}\n  From: ${from} | ${email.date}${labelStr}${bulkStr}${previewStr}`;
 }
 
-/** Removes quoted reply chains and signatures from plain text. */
-function stripReplyChain(text: string): string {
-  const lines = text.split('\n');
-  const stopIdx = lines.findIndex((l) => /^--\s*$/.test(l) || /^_{3,}\s*$/.test(l));
-  const relevant = stopIdx === -1 ? lines : lines.slice(0, stopIdx);
-  return relevant
-    .filter((l) => !l.startsWith('>'))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
-type BodyFormat = 'full' | 'text' | 'stripped';
-
-/**
- * Applies the requested body format and optional character cap.
- *
- * - full:     raw bodyText ?? bodyHtml (preserves original, default)
- * - text:     prefers bodyText; converts bodyHtml to plain text if needed
- * - stripped: like text, but also removes quoted reply chains and signatures
- */
-export function applyBodyFormat(
-  bodyText: string | undefined,
-  bodyHtml: string | undefined,
-  format: BodyFormat,
-  maxLength?: number,
-): string {
-  let body: string;
-
-  if (format === 'full') {
-    body = bodyText ?? bodyHtml ?? '(no content)';
-  } else {
-    // Both halves present: prefer the html-derived text only when it is
-    // materially richer than the plain alternative. Marketing mail ships a
-    // token one-line plain part beside the real content; taking that stub
-    // literally reports a placeholder as the email. The ratio is deliberately
-    // concrete so this decision is testable, not a feeling.
-    const MATERIAL_RATIO = 1.5;
-    const derived = bodyHtml ? stripHtml(bodyHtml) : undefined;
-    const useDerived =
-      derived !== undefined &&
-      (bodyText === undefined ||
-        // Judged without link addresses: tracking links alone would make any HTML look richer.
-        (derived.length > bodyText.length * MATERIAL_RATIO &&
-          stripHtml(bodyHtml ?? '', { links: false }).length > bodyText.length * MATERIAL_RATIO));
-    const base = useDerived ? derived : (bodyText ?? derived ?? '(no content)');
-    // A mail that is one big quote (some senders indent that way) is shown, not blanked.
-    body = format === 'stripped' ? stripReplyChain(base) || base : base;
-  }
-
-  if (maxLength !== undefined && maxLength > 0 && body.length > maxLength) {
-    const remaining = body.length - maxLength;
-    body = `${body.slice(0, maxLength)}\n\n… (${remaining} more characters — increase maxLength to read the full body)`;
-  }
-
-  return body;
-}
-
 /** Renders the current read/flag/label state as a concise status line. */
 function formatEmailStatus(email: Pick<Email, 'seen' | 'flagged' | 'answered' | 'labels'>): string {
   const parts: string[] = [email.seen ? '✓ Read' : '🔵 Unread'];
@@ -116,6 +63,9 @@ function formatEmailStatus(email: Pick<Email, 'seen' | 'flagged' | 'answered' | 
 }
 
 // ---------------------------------------------------------------------------
+
+// Kept here for callers that import it from this module.
+export { applyBodyFormat };
 
 export default function registerEmailsTools(
   server: McpServer,
@@ -241,10 +191,11 @@ export default function registerEmailsTools(
     {
       title: 'Get email',
       description:
-        'Get the full content of a specific email by ID. ' +
+        'Get the content of a specific email by ID. ' +
         'Does NOT mark the email as seen (uses IMAP BODY.PEEK — non-destructive). ' +
-        'Use format="text" to strip HTML, or format="stripped" to also remove quoted replies and signatures. ' +
-        'Use maxLength to cap the body size for large emails. ' +
+        'The body comes as plain text (HTML converted, links kept). Use format="stripped" to also remove quoted replies and signatures, ' +
+        'or format="full" for the original, which is raw HTML when the email has no plain-text part. ' +
+        `A long body is cut at ${DEFAULT_BODY_CHARS} characters unless you set maxLength; the cut says how much is left, and offset reads on from there. ` +
         'Set markRead=true only when you want to explicitly mark the email as read. ' +
         'A Bulk: line appears for list or machine-generated mail (📰 newsletter / 🤖 automated), ' +
         'derived from RFC headers, with the unsubscribe URI when the sender offers one.',
@@ -254,9 +205,9 @@ export default function registerEmailsTools(
         mailbox: z.string().default('INBOX').describe('Mailbox path (default: INBOX)'),
         format: z
           .enum(['full', 'text', 'stripped'])
-          .default('full')
+          .default('text')
           .describe(
-            'Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures',
+            'Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)',
           ),
         maxLength: z
           .number()
@@ -264,7 +215,15 @@ export default function registerEmailsTools(
           .min(100)
           .optional()
           .describe(
-            'Truncate body at this many characters. A hint shows how many characters remain.',
+            `Return at most this many characters of the body (default ${DEFAULT_BODY_CHARS}). A hint shows how many characters remain.`,
+          ),
+        offset: z.coerce
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe(
+            'Skip this many characters of the body. Use the value from the hint of a cut body to read on.',
           ),
         markRead: z
           .boolean()
@@ -278,7 +237,7 @@ export default function registerEmailsTools(
       // read_only refuses markRead, and the hint says read-only there.
       annotations: { readOnlyHint: readOnly, destructiveHint: false, idempotentHint: true },
     },
-    async ({ account, emailId, mailbox, format, maxLength, markRead }) => {
+    async ({ account, emailId, mailbox, format, maxLength, offset, markRead }) => {
       try {
         // markRead is a write even though get_email is otherwise a read. On a read-only
         // server it is refused up front, from the flag this server was built with: the
@@ -323,12 +282,11 @@ export default function registerEmailsTools(
           );
         }
 
-        const body = applyBodyFormat(
-          email.bodyText,
-          email.bodyHtml,
-          format as BodyFormat,
-          maxLength,
-        );
+        const body = applyBodyFormat(email.bodyText, email.bodyHtml, format as BodyFormat, {
+          maxLength: maxLength ?? DEFAULT_BODY_CHARS,
+          offset,
+          continueHint: (next) => `call get_email again with offset=${next} to read on`,
+        });
         parts.push('', '--- Body ---', '', body);
 
         if (markRead) {
@@ -376,6 +334,7 @@ export default function registerEmailsTools(
         'More efficient than calling get_email repeatedly when triaging or summarising several emails. ' +
         'Does NOT mark emails as seen. ' +
         'Defaults to format="text" (HTML stripped) for compact, AI-friendly output. ' +
+        `Each body is cut at ${DEFAULT_BATCH_BODY_CHARS} characters unless you set maxLength; use get_email to read the rest of one. ` +
         'Each message carries the same 📰 newsletter / 🤖 automated marker as get_email.',
       inputSchema: z.object({
         account: z.string().describe('Account name from list_accounts'),
@@ -396,7 +355,9 @@ export default function registerEmailsTools(
           .int()
           .min(100)
           .optional()
-          .describe('Truncate each email body at this many characters.'),
+          .describe(
+            `Return at most this many characters of each body (default ${DEFAULT_BATCH_BODY_CHARS}).`,
+          ),
       }),
       outputSchema: emailBatchOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false },
@@ -418,12 +379,11 @@ export default function registerEmailsTools(
           const from = email.from.name
             ? `${email.from.name} <${email.from.address}>`
             : email.from.address;
-          const body = applyBodyFormat(
-            email.bodyText,
-            email.bodyHtml,
-            format as BodyFormat,
-            maxLength,
-          );
+          const body = applyBodyFormat(email.bodyText, email.bodyHtml, format as BodyFormat, {
+            maxLength: maxLength ?? DEFAULT_BATCH_BODY_CHARS,
+            continueHint: (next) =>
+              `call get_email with emailId="${emailId}" and offset=${next} to read on`,
+          });
           details.push(toEmailDetail(email, emailId, body));
           const attachLine =
             email.attachments.length > 0

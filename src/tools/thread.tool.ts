@@ -11,45 +11,10 @@ import { z } from 'zod';
 import { delimitUntrusted, UNTRUSTED_STRUCTURED } from '../safety/untrusted-content.js';
 import type ImapService from '../services/imap.service.js';
 import { formatBulk } from '../utils/bulk-headers.js';
-import { stripHtml } from '../utils/html.js';
 import { incompleteBodyNotice } from '../utils/offline-notice.js';
+import { applyBodyFormat, DEFAULT_BATCH_BODY_CHARS } from './body-format.js';
 import toEmailDetail from './email-detail.js';
 import { threadOutputSchema } from './schemas.js';
-
-// ---------------------------------------------------------------------------
-// Body helpers
-// ---------------------------------------------------------------------------
-
-function stripReplyChain(text: string): string {
-  const lines = text.split('\n');
-  const stopIdx = lines.findIndex((l) => /^--\s*$/.test(l) || /^_{3,}\s*$/.test(l));
-  const relevant = stopIdx === -1 ? lines : lines.slice(0, stopIdx);
-  return relevant
-    .filter((l) => !l.startsWith('>'))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
-
-function applyBodyFormat(
-  bodyText: string | undefined,
-  bodyHtml: string | undefined,
-  format: 'full' | 'text' | 'stripped',
-  maxLength?: number,
-): string {
-  let body: string;
-  if (format === 'full') {
-    body = bodyText ?? bodyHtml ?? '(no content)';
-  } else {
-    const base = bodyText ?? (bodyHtml ? stripHtml(bodyHtml) : undefined) ?? '(no content)';
-    body = format === 'stripped' ? stripReplyChain(base) : base;
-  }
-  if (maxLength !== undefined && maxLength > 0 && body.length > maxLength) {
-    const remaining = body.length - maxLength;
-    body = `${body.slice(0, maxLength)}\n\n… (${remaining} more characters — increase maxLength to read the full body)`;
-  }
-  return body;
-}
 
 // ---------------------------------------------------------------------------
 
@@ -61,7 +26,8 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
       description:
         'Reconstruct a full email conversation thread by following References and In-Reply-To headers. ' +
         'Returns all related messages. Does NOT mark emails as seen. ' +
-        'Use format="text" to strip HTML, or format="stripped" to also remove quoted replies. ' +
+        'Bodies come as plain text (HTML converted). Use format="stripped" to also remove quoted replies, or format="full" for the originals. ' +
+        `Each body is cut at ${DEFAULT_BATCH_BODY_CHARS} characters unless you set maxLength; use get_email to read the rest of one. ` +
         'Use newestFirst=true to show the most recent message in full and older messages as header-only summaries. ' +
         'Use get_email first to obtain the message_id. ' +
         'Each message carries a Bulk line when it is list or machine-generated mail.',
@@ -71,9 +37,9 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
         mailbox: z.string().default('INBOX').describe('Mailbox to search (default: INBOX)'),
         format: z
           .enum(['full', 'text', 'stripped'])
-          .default('full')
+          .default('text')
           .describe(
-            'Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures',
+            'Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)',
           ),
         maxLength: z
           .number()
@@ -81,7 +47,7 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
           .min(100)
           .optional()
           .describe(
-            'Truncate each message body at this many characters. A hint shows how many characters remain.',
+            `Return at most this many characters of each message body (default ${DEFAULT_BATCH_BODY_CHARS}). A hint shows how many characters remain.`,
           ),
         newestFirst: z
           .boolean()
@@ -163,7 +129,11 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
             messageLines.push('(body omitted — use get_email to read this message)');
             details.push(toEmailDetail(email, email.id));
           } else {
-            const body = applyBodyFormat(email.bodyText, email.bodyHtml, format, maxLength);
+            const body = applyBodyFormat(email.bodyText, email.bodyHtml, format, {
+              maxLength: maxLength ?? DEFAULT_BATCH_BODY_CHARS,
+              continueHint: (next) =>
+                `call get_email with emailId="${email.id}" and offset=${next} to read on`,
+            });
             messageLines.push('', body);
             details.push(toEmailDetail(email, email.id, body));
           }
