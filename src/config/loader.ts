@@ -505,6 +505,60 @@ export async function loadRawConfig(configPath?: string): Promise<RawAppConfig> 
 }
 
 /**
+ * The three switches an MCP client entry may set beside a config.toml:
+ * MCP_EMAIL_READ_ONLY, MCP_EMAIL_TOOLS and MCP_EMAIL_TOOLSET.
+ *
+ * People put these in the "env" block of one AI app to give that app less than
+ * the file allows (a read-only entry, a shorter tool list). Ignoring them
+ * without a word left a server that the person believed was read-only with
+ * every write tool on. Read-only can only be turned on here, never off. The
+ * tool choice replaces the one in the file, and a line says so.
+ */
+function withEnvSwitches(raw: RawAppConfig, filePath: string): RawAppConfig {
+  const { env } = process;
+  const settings: Record<string, unknown> = isPlainObject(raw.settings) ? { ...raw.settings } : {};
+  const notes: string[] = [];
+
+  if (envBool('MCP_EMAIL_READ_ONLY', false) && settings.read_only !== true) {
+    settings.read_only = true;
+    notes.push('MCP_EMAIL_READ_ONLY turns read-only mode on');
+  }
+  if (env.MCP_EMAIL_TOOLS !== undefined) {
+    settings.tools = env.MCP_EMAIL_TOOLS.split(',')
+      .map((group) => group.trim())
+      .filter(Boolean);
+    notes.push('MCP_EMAIL_TOOLS replaces settings.tools');
+  }
+  if (env.MCP_EMAIL_TOOLSET !== undefined && env.MCP_EMAIL_TOOLSET.trim() !== '') {
+    settings.toolset = env.MCP_EMAIL_TOOLSET.trim();
+    notes.push('MCP_EMAIL_TOOLSET replaces settings.toolset');
+  }
+
+  if (notes.length === 0) return raw;
+  console.error(`Note: ${notes.join('; ')} (set in the environment, over ${filePath}).`);
+  return { ...raw, settings } as RawAppConfig;
+}
+
+/** Variables that carry the account. With a config file and no full set of them, they do nothing. */
+const ENV_SWITCHES = new Set(['MCP_EMAIL_READ_ONLY', 'MCP_EMAIL_TOOLS', 'MCP_EMAIL_TOOLSET']);
+
+/**
+ * With a config file in charge, every MCP_EMAIL_* variable except the three
+ * switches above is ignored. Say so once, by name, so a setting someone
+ * believes is active is not silently dropped. Values are never printed.
+ */
+function warnIgnoredEnvSettings(filePath: string): void {
+  const ignored = Object.keys(process.env)
+    .filter((key) => key.startsWith('MCP_EMAIL_') && !ENV_SWITCHES.has(key))
+    .sort();
+  if (ignored.length === 0) return;
+  console.error(
+    `Warning: ${ignored.join(', ')} ${ignored.length === 1 ? 'is' : 'are'} set but not used, because ${filePath} is in charge. ` +
+      'Set MCP_EMAIL_ADDRESS, MCP_EMAIL_IMAP_HOST, MCP_EMAIL_SMTP_HOST and a password variable to run from the environment, or put the setting in the file.',
+  );
+}
+
+/**
  * Load and validate configuration from env vars or TOML file.
  * Throws on validation errors.
  */
@@ -528,7 +582,9 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
         `Note: the account comes from the MCP_EMAIL_* environment variables; settings come from ${filePath}.`,
       );
     }
-    const validated = AppConfigFileSchema.parse(merged);
+    const validated = AppConfigFileSchema.parse(
+      merged === envConfig ? merged : withEnvSwitches(merged, filePath),
+    );
     // Read-only from either place wins: it only ever takes power away.
     if (envConfig.settings.read_only) validated.settings.read_only = true;
     const config = await normalizeConfig(validated);
@@ -542,7 +598,8 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
     const loose = await warnOnLooseConfigPermissions(filePath);
     if (loose) console.error(`Warning: ${loose}`);
     warnUnknownKeys(fileConfig, filePath);
-    const validated = AppConfigFileSchema.parse(fileConfig);
+    warnIgnoredEnvSettings(filePath);
+    const validated = AppConfigFileSchema.parse(withEnvSwitches(fileConfig, filePath));
     assertConsistent(validated, filePath);
     const config = await normalizeConfig(validated);
     await resolveKeychainPasswords(config.accounts);

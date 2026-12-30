@@ -366,7 +366,17 @@ error instead of being read as "no".
 
 If a `config.toml` exists too, the account comes from the variables but the
 `[settings]` still come from the file, and the server prints one line saying
-so. `read_only` turned on in either place wins.
+so.
+
+Three variables also work beside a `config.toml`, so one AI app can get less
+than the file allows. Put them in that app's `env` block:
+
+- `MCP_EMAIL_READ_ONLY=true` turns read-only mode on. It can never turn it off:
+  `read_only` turned on in either place wins.
+- `MCP_EMAIL_TOOLS` and `MCP_EMAIL_TOOLSET` replace the choice in the file.
+
+The server prints a line when one of them takes effect, and a warning that
+names any other `MCP_EMAIL_*` variable the file overrides.
 
 ### Docker
 

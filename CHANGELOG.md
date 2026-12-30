@@ -8,6 +8,10 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 ## [Unreleased]
 
+### Fixed
+
+- `MCP_EMAIL_READ_ONLY=true` in your AI app's settings now works when you also have a `config.toml`. It used to be ignored without a warning, so an entry you had marked read-only could still send and delete. `MCP_EMAIL_TOOLS` and `MCP_EMAIL_TOOLSET` work the same way now, so each AI app can have its own tool list. The server names any other `MCP_EMAIL_*` variable it does not use.
+
 ### Changed
 
 - Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 20,000. Set `format="full"` for the original.
