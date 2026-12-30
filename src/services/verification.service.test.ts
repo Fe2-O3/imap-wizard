@@ -33,6 +33,22 @@ function createService(
 }
 
 describe('VerificationService', () => {
+  it.each([
+    '<p>Your verification code:</p><blockquote>482913</blockquote>',
+    `<p>Your verification code:</p><table><tr>${[...'482913'].map((d) => `<td>${d}</td>`).join('')}</tr></table>`,
+  ])('finds the code in %s', async (bodyHtml) => {
+    const { service } = createService([meta()], { '1': { bodyHtml } });
+    await expect(
+      service.findLatest({
+        accountNames: ['personal'],
+        mailbox: 'INBOX',
+        lookbackMinutes: 15,
+        maxMessages: 20,
+        includeMagicLinks: false,
+      }),
+    ).resolves.toMatchObject({ kind: 'code', value: '482913' });
+  });
+
   it('returns the newest contextualized one-time code', async () => {
     const older = meta({
       id: 'older',

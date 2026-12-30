@@ -38,6 +38,8 @@ export interface CheckResult {
   unknown: number;
   /** Jobs held back by a temporary problem, to be tried again later. */
   deferred: number;
+  /** Jobs that went out, but not to every recipient. Also in `errors`, for the command line. */
+  partlyRefused: string[];
   errors: string[];
   /** Why nothing was sent (read-only mode). */
   skipped?: string;
@@ -243,7 +245,14 @@ export default class SchedulerService {
 
   /* eslint-disable no-await-in-loop, no-continue -- Sequential file processing required */
   async checkAndSend(): Promise<CheckResult> {
-    const result: CheckResult = { sent: 0, failed: 0, unknown: 0, deferred: 0, errors: [] };
+    const result: CheckResult = {
+      sent: 0,
+      failed: 0,
+      unknown: 0,
+      deferred: 0,
+      partlyRefused: [],
+      errors: [],
+    };
     await SchedulerService.ensureDirs();
 
     let files: string[];
@@ -413,6 +422,7 @@ export default class SchedulerService {
     if (sendResult.rejected?.length) {
       const refused = (sendResult.warnings ?? []).join(' ');
       job.lastError = refused;
+      result.partlyRefused.push(`${file}: ${refused}`);
       result.errors.push(`${file}: ${refused}`);
     }
     result.sent += 1;

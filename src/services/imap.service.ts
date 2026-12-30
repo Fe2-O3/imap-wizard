@@ -617,7 +617,11 @@ export async function fetchBodyBundle(
       }
       // format=flowed is already unwrapped by ImapFlow's download() for text/plain,
       // so unwrapping again here would strip a second layer of space-stuffing.
-      return Buffer.concat(chunks).toString('utf-8');
+      const content = Buffer.concat(chunks);
+      // Nothing, for a part the server gave a size: not read. A few bytes can be line ends that
+      // decode to nothing.
+      if (content.length === 0 && target.size > 4) return undefined;
+      return content.toString('utf-8');
     } catch (err) {
       // A dropped connection is not "no body": fail the read (it may be served from the cache)
       // instead of showing an empty message as if it were complete.

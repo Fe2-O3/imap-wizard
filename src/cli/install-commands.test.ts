@@ -259,6 +259,14 @@ args = ["x", "y"]
 model = "mini"
 `;
 
+  it('keeps extra keys, comments and line endings of a Windows file', () => {
+    const text =
+      '[mcp_servers.email]\r\ncommand = "old"\r\nargs = []\r\n# mine\r\nenabled = false\r\n';
+    const next = setCodexEntry(text, entry);
+    expect(next).toContain('\r\n# mine\r\nenabled = false\r\n');
+    expect(next.replaceAll('\r\n', '')).not.toContain('\n');
+  });
+
   it('respects CODEX_HOME', () => {
     process.env.CODEX_HOME = path.join(home, 'elsewhere');
     expect(client('codex').location).toBe(path.join(home, 'elsewhere', 'config.toml'));
@@ -447,6 +455,27 @@ exit 0
       env: READ_ONLY,
       ...entry,
     });
+  });
+
+  it.each([
+    ['puts the old entry back when the new one is refused', '"command":"npx"', /back in place/],
+    ['names the settings that are lost when that fails too', '{', /could not be put back.*env/],
+  ])('%s', async (_name, refuse, message) => {
+    const old = { type: 'stdio', command: 'old', args: [], env: { PASSWORD: 'hunter2' } };
+    writeFile(path.join(home, '.claude.json'), JSON.stringify({ mcpServers: { email: old } }));
+    const log = path.join(home, 'l');
+    fs.writeFileSync(
+      path.join(binDir, 'claude'),
+      `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *add-json*'${refuse}'*) exit 1 ;; esac\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const failure = await client('claude-code')
+      .write(entry)
+      .catch((err: Error) => err.message);
+    expect(failure).toMatch(message);
+    expect(failure).not.toContain('hunter2');
+    const last = calls(log).at(-1) ?? '';
+    expect(JSON.parse(last.slice(last.indexOf('{')))).toEqual(old);
   });
 
   it('removes nothing when the old entry cannot be read', async () => {

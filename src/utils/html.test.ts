@@ -366,11 +366,33 @@ describe('stripHtml — beyond the ported cases', () => {
     '<td> ',
     '<!--',
     ' ',
+    '<a b= "x',
+    `<a ${'= '.repeat(20)}`,
   ])('reads a megabyte of %j promptly', (piece) => {
     const html = piece.repeat(Math.ceil(1_000_000 / piece.length));
     const started = performance.now();
     stripHtml(`${html}>`);
     stripHtml(html);
     expect(performance.now() - started).toBeLessThan(3000);
+  });
+});
+
+describe('text that broken tags must not swallow', () => {
+  it.each([
+    ["<img alt=Bob's src=x><p>Invoice due Friday.</p><p>Don't be late.</p>", 'Invoice due Friday.'],
+    ["<td width=600'>Important text</td><td>It's due</td>", 'Important text'],
+    ["<p '>visible to a human</p>'>", 'visible to a human'],
+    ['<head><title/></head><body><p>hello</p></body>', 'hello'],
+    ['<p>a</p><xml/><p>hello</p>', 'hello'],
+  ])('%s', (html, expected) => {
+    expect(stripHtml(html)).toContain(expected);
+  });
+
+  it('still reads ">" inside a quoted value as part of the tag', () => {
+    expect(stripHtml('<a title = "1 > 0" href=\'x\'>go</a>')).toBe('[go](x)');
+  });
+
+  it('still drops the source of a script written with a slash', () => {
+    expect(stripHtml('<script src="x"/>var a = 1;</script>ok')).toBe('ok');
   });
 });

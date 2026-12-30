@@ -131,7 +131,7 @@ function makeClient(fixture: Fixture, failing = false) {
     fetchOne: vi.fn().mockResolvedValue(fixture.msg),
     download: vi.fn(async (_uid: string, part: string) => {
       if (failing) throw new Error('boom');
-      return downloadYielding(fixture.parts[part] ?? '');
+      return downloadYielding(fixture.parts[part === 'TEXT' ? '1' : part] ?? '');
     }),
   };
 }

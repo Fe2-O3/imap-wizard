@@ -301,6 +301,13 @@ export function startBackgroundServices(
               `Sent ${result.sent} scheduled email(s)${startup ? ' on startup' : ''}`,
             );
           }
+          if (result.partlyRefused?.length > 0) {
+            await mcpLog(
+              'warning',
+              'scheduler',
+              `Scheduled email(s) sent, but not to everyone: ${result.partlyRefused.join('; ')}`,
+            );
+          }
           if (result.unknown > 0) {
             await mcpLog(
               'warning',

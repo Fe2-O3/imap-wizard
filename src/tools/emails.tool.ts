@@ -94,7 +94,8 @@ export function applyBodyFormat(
         (derived.length > bodyText.length * MATERIAL_RATIO &&
           stripHtml(bodyHtml ?? '', { links: false }).length > bodyText.length * MATERIAL_RATIO));
     const base = useDerived ? derived : (bodyText ?? derived ?? '(no content)');
-    body = format === 'stripped' ? stripReplyChain(base) : base;
+    // A mail that is one big quote (some senders indent that way) is shown, not blanked.
+    body = format === 'stripped' ? stripReplyChain(base) || base : base;
   }
 
   if (maxLength !== undefined && maxLength > 0 && body.length > maxLength) {

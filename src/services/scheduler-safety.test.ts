@@ -245,6 +245,7 @@ describe('a scheduled mail the server refused for some recipients', () => {
     const result = await service(send).checkAndSend();
     expect(result.sent).toBe(1);
     expect(result.errors.join()).toContain('gone@example.invalid');
+    expect(result.partlyRefused.join()).toContain('gone@example.invalid');
     const record = JSON.parse(
       await fs.readFile(path.join(SCHEDULED_SENT_DIR, `${ID}.json`), 'utf-8'),
     ) as ScheduledEmail;
