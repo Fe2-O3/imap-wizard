@@ -18,6 +18,8 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 - `get_thread` now takes the email's ID (`emailId`), like the other tools. Before, it needed the Message-ID header, and an ID given by mistake returned a "thread" of unrelated mail. The Message-ID still works.
 - A tool call no longer fails because the email ID was passed under another tool's name for it. The tools call it `emailId`, `id` or `email_id`, and each now accepts all three. An ID or a length limit given as a number or as text is accepted either way.
 
+- `save_draft` works on a mailbox that has no Drafts folder yet, such as a new or self-hosted account. It makes the folder and tells you, as a mail app would. Before, it failed with the server's "no such folder" reply. It also finds a folder named Drafts that the server has not marked as the drafts folder.
+
 ### Changed
 
 - Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 20,000. Set `format="full"` for the original.
