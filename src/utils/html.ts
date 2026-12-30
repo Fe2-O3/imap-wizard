@@ -163,16 +163,18 @@ const MACHINERY: Record<string, RegExp> = {
 function tokenize(html: string): HtmlToken[] {
   const tokens: HtmlToken[] = [];
   const lastClose = html.lastIndexOf('>');
-  // A ">" inside a quoted attribute value does not end the tag. Once a quote turns out never
-  // to close, the rest is read without that rule, or every later tag would search to the end.
+  // A ">" inside a quoted attribute value does not end the tag. Only a quote right after "=" opens
+  // a value, as in browsers: a stray one (`alt=Bob's`) would swallow text up to the next quote.
+  // Once a quote turns out never to close, the rest is read without that rule, or every later tag
+  // would search to the end.
   let quoteAware = true;
   const tagEnd = (from: number): number => {
     if (quoteAware) {
-      const stop = /[>"']/g;
+      const stop = />|=\s*["']/g;
       stop.lastIndex = from;
       for (let m = stop.exec(html); m; m = stop.exec(html)) {
         if (m[0] === '>') return m.index;
-        const closing = html.indexOf(m[0], m.index + 1);
+        const closing = html.indexOf(m[0].slice(-1), stop.lastIndex);
         if (closing === -1) break;
         stop.lastIndex = closing + 1;
       }
@@ -202,7 +204,11 @@ function tokenize(html: string): HtmlToken[] {
       const name = /^<\/?([a-zA-Z][^\s/>]*)/.exec(tag)?.[1]?.toLowerCase() ?? '';
       const closing = tag.startsWith('</');
       pos = end + 1;
-      const machinery = closing || !Object.hasOwn(MACHINERY, name) ? undefined : MACHINERY[name];
+      // `<title/>` and `<xml/>` hold nothing. Browsers ignore the slash, but then hide the whole
+      // mail. Script and style stay strict: their source must never pass for text.
+      const empty = tag.endsWith('/>') && (name === 'title' || name === 'xml');
+      const machinery =
+        closing || empty || !Object.hasOwn(MACHINERY, name) ? undefined : MACHINERY[name];
       if (machinery) {
         machinery.lastIndex = pos;
         const close = machinery.exec(html);
@@ -362,6 +368,8 @@ function applyQuoteMarkers(text: string): string {
 export interface StripHtmlOptions {
   /** Keep where links lead, as `[text](address)`. On by default. */
   links?: boolean;
+  /** Mark quotes with "> " and split table cells with " | ". On by default. */
+  markers?: boolean;
 }
 
 /**
@@ -371,7 +379,10 @@ export interface StripHtmlOptions {
  * table cells split by " | ", images by name. Everything else is dropped. Entities are decoded
  * after the tags are gone, so an encoded angle bracket is never taken for markup.
  */
-export function stripHtml(html: string, { links = true }: StripHtmlOptions = {}): string {
+export function stripHtml(
+  html: string,
+  { links = true, markers = true }: StripHtmlOptions = {},
+): string {
   // Marker characters in the input are impostors.
   const tokens = tokenize(html.replace(QUOTE_MARKS, ''));
   const clean = (raw: string): string =>
@@ -430,11 +441,12 @@ export function stripHtml(html: string, { links = true }: StripHtmlOptions = {})
     } else if (LINE_TAGS.has(name)) {
       out.boundary('line');
     } else if (CELL_TAGS.has(name)) {
-      out.boundary('cell');
+      if (markers) out.boundary('cell');
     } else if (name === 'hr') {
       out.layout('\n---\n');
     } else if (name === 'blockquote') {
-      out.layout(`\n${closing ? QUOTE_CLOSE : QUOTE_OPEN}\n`);
+      const mark = closing ? QUOTE_CLOSE : QUOTE_OPEN;
+      out.layout(markers ? `\n${mark}\n` : '\n');
     } else if (name === 'ol' || name === 'ul') {
       if (closing) lists.pop();
       else lists.push({ ordered: name === 'ol', count: 0 });

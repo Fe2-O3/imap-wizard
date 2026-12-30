@@ -46,6 +46,11 @@ describe('applyBodyFormat chooses between alternative halves', () => {
     expect(out).toBe(plain);
   });
 
+  it('shows a mail that is one big quote instead of nothing', () => {
+    const html = '<blockquote>The meeting moved to Friday.</blockquote>';
+    expect(applyBodyFormat(undefined, html, 'stripped')).toBe('> The meeting moved to Friday.');
+  });
+
   it('does not take long link addresses for richer content', () => {
     const plain = 'Your parcel arrives on Friday between nine and noon.';
     const html = `<p>${plain} <a href="https://t.example.invalid/${'x'.repeat(300)}">Track</a></p>`;

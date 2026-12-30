@@ -145,6 +145,12 @@ describe('send_draft keeps every part', () => {
     expect(trashDraft).not.toHaveBeenCalled();
   });
 
+  it('stops when the text comes back empty but should not be', async () => {
+    const { smtp, sendMail } = setup({ ...text, size: 500 }, { TEXT: '', '1': '' });
+    await expect(smtp.sendDraft('a', 7)).rejects.toThrow(/could not be read in full/);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
   it('stops when a part comes back empty but should not be', async () => {
     const parts = { '1.1': logoHtml, '1.2': '', '2': '%PDF-1' };
     const { smtp, sendMail } = setup(withLogo, parts);

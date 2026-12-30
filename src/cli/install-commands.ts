@@ -199,7 +199,9 @@ function extraKeys(table: Record<string, unknown> | undefined): string {
 /** Returns the new file text. Throws if the result does not read back as asked. */
 export function setCodexEntry(text: string, entry: ServerEntry): string {
   const before = codexEmailTable(text); // throws on a file that is already broken
-  const lines = text.split('\n');
+  // Without the \r of a Windows file, which on its own is not valid TOML at the end of a line.
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
   const range = findCodexRange(lines);
   const block = codexBlock(entry);
   // An entry without a command points at a URL, and the two cannot be merged.
@@ -213,7 +215,7 @@ export function setCodexEntry(text: string, entry: ServerEntry): string {
     lines.push(...block);
     lines.push('');
   }
-  const next = lines.join('\n');
+  const next = lines.join(eol);
   let landed: Record<string, unknown> | undefined;
   try {
     landed = codexEmailTable(next);
@@ -463,21 +465,32 @@ function claudeCodeClient(): McpClient {
       const hasKept = Object.values(kept).some(
         (v) => typeof v !== 'object' || v === null || Object.keys(v).length > 0,
       );
+      const addJson = (value: unknown): Promise<boolean> =>
+        run(['mcp', 'add-json', '--scope', 'user', 'email', JSON.stringify(value)]);
       // `add` refuses a name that already exists, so clear any old one first.
       await run(['mcp', 'remove', '--scope', 'user', 'email']);
-      const ok = await run(
-        hasKept
-          ? [
-              'mcp',
-              'add-json',
-              '--scope',
-              'user',
-              'email',
-              JSON.stringify({ type: 'stdio', ...kept, command: entry.command, args: entry.args }),
-            ]
-          : ['mcp', 'add', '--scope', 'user', 'email', '--', entry.command, ...entry.args],
-      );
-      if (!ok) throw new Error('claude mcp add failed. Run it by hand to see why.');
+      let problem = 'claude mcp add failed. Run it by hand to see why.';
+      try {
+        const ok = await (hasKept
+          ? addJson({ type: 'stdio', ...kept, command: entry.command, args: entry.args })
+          : run(['mcp', 'add', '--scope', 'user', 'email', '--', entry.command, ...entry.args]));
+        if (ok) return;
+      } catch (err) {
+        problem = err instanceof Error ? err.message : String(err);
+      }
+      // The old entry is gone by now. Left like that, the next install would find nothing to keep
+      // and drop the owner's settings, the read-only switch among them.
+      const old = servers?.email;
+      if (old) {
+        // A failed or killed add can still have saved its entry, which blocks the name.
+        const restored = await run(['mcp', 'remove', '--scope', 'user', 'email'])
+          .then(() => addJson(old))
+          .catch(() => false);
+        problem += restored
+          ? ' The old entry is back in place.'
+          : ` The old entry was removed and could not be put back. Its settings (${Object.keys(old).join(', ')}) have to be added again by hand.`;
+      }
+      throw new Error(problem);
     },
     async remove() {
       const ok = await run(['mcp', 'remove', '--scope', 'user', 'email']);

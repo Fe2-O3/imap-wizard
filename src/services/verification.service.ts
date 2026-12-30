@@ -48,8 +48,9 @@ function serviceLabel(meta: EmailMeta): string {
 
 function replyBody(bodyText?: string, bodyHtml?: string): string {
   const plain = bodyText ?? '';
-  // Without link addresses: the digits in one can pass for a code.
-  const htmlText = bodyHtml ? stripHtml(bodyHtml, { links: false }) : '';
+  // Without link addresses: the digits in one can pass for a code. Without markers: a code may sit
+  // in a blockquote, which stripReplyChain would delete, or have one table cell per digit.
+  const htmlText = bodyHtml ? stripHtml(bodyHtml, { links: false, markers: false }) : '';
   const useHtml = htmlText.length > plain.length * 1.5;
   return stripReplyChain(useHtml ? htmlText : plain || htmlText).slice(0, 20_000);
 }
