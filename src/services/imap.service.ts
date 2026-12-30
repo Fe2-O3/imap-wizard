@@ -7,6 +7,7 @@
 import path from 'node:path';
 
 import type { ImapFlow, ListResponse } from 'imapflow';
+import { z } from 'zod';
 import { DEFAULT_SEND_LIMIT_MB, resolveSendLimitMb } from '../config/send-limit.js';
 import { CALENDAR_ATTACHMENTS_DIR } from '../config/xdg.js';
 import type { IConnectionManager } from '../connections/types.js';
@@ -72,6 +73,34 @@ export function toCrlf(raw: string | Buffer | Uint8Array): Buffer {
 // ---------------------------------------------------------------------------
 // Helpers (must be defined before ImapService)
 // ---------------------------------------------------------------------------
+
+// An unreadable date is left out of the search by imapflow, so the answer holds every date and
+// looks filtered. `Date` alone also turns 30 February into March and "today-7" into July 2001.
+const searchDateInput = z.union([z.iso.date(), z.iso.datetime({ offset: true, local: true })]);
+
+/** A date filter, checked. (From Mailoo d27efc6 and 336b7db.) */
+function searchDate(name: string, value: string | undefined): Date | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (!searchDateInput.safeParse(value).success || Number.isNaN(date.getTime())) {
+    throw new Error(`${name} must be an ISO 8601 date such as 2026-10-01, got "${value}"`);
+  }
+  return date;
+}
+
+/**
+ * A size filter in whole bytes: servers refuse a fraction. Rounded outwards, so a message right at
+ * the limit is kept. imapflow leaves out a zero, which would turn "smaller than nothing" into
+ * every message. (From Mailoo d27efc6 and 336b7db.)
+ */
+function searchSize(kind: 'larger' | 'smaller', kilobytes: number): number {
+  const bytes = kilobytes * 1024;
+  const limit = kind === 'larger' ? Math.floor(bytes) : Math.ceil(bytes);
+  if (!Number.isSafeInteger(limit)) {
+    throw new Error(`${kind}_than must be a size in KB, got ${kilobytes}`);
+  }
+  return Math.max(kind === 'larger' ? 0 : 1, limit);
+}
 
 function parseAddress(addr: { name?: string; address?: string } | undefined): EmailAddress {
   // Names and addresses come from the sender: one clean line each, no control or bidi characters.
@@ -1050,6 +1079,8 @@ export default class ImapService {
       preview?: boolean;
     } = {},
   ): Promise<PaginatedResult<EmailMeta>> {
+    const since = searchDate('since', options.since);
+    const before = searchDate('before', options.before);
     const client = await this.connections.getImapClient(accountName);
     const mailbox = sanitizeMailboxName(options.mailbox ?? 'INBOX');
     const page = options.page ?? 1;
@@ -1059,8 +1090,8 @@ export default class ImapService {
     try {
       // Build search criteria
       const search: Record<string, unknown> = {};
-      if (options.since) search.since = new Date(options.since);
-      if (options.before) search.before = new Date(options.before);
+      if (since) search.since = since;
+      if (before) search.before = before;
       if (options.from) search.from = options.from;
       if (options.subject) search.subject = options.subject;
       if (options.seen !== undefined) search.seen = options.seen;
@@ -1349,10 +1380,10 @@ export default class ImapService {
         andConditions.push({ to: options.to });
       }
       if (options.largerThan !== undefined) {
-        andConditions.push({ larger: options.largerThan * 1024 });
+        andConditions.push({ larger: searchSize('larger', options.largerThan) });
       }
       if (options.smallerThan !== undefined) {
-        andConditions.push({ smaller: options.smallerThan * 1024 });
+        andConditions.push({ smaller: searchSize('smaller', options.smallerThan) });
       }
       if (options.answered === true) {
         andConditions.push({ answered: true });
