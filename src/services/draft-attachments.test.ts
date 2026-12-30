@@ -111,12 +111,8 @@ describe('send_draft attachments', () => {
     await svc.sendDraft('work', 77);
     await svc.waitForSentFilings();
 
-    expect(fetchMessageAttachments).toHaveBeenCalledWith(
-      'work',
-      '77',
-      'Drafts',
-      expect.any(Number),
-    );
+    expect(fetchMessageAttachments).toHaveBeenCalledOnce();
+    expect(fetchMessageAttachments.mock.calls[0].slice(0, 3)).toEqual(['work', '77', 'Drafts']);
     const payload = sendMail.mock.calls.at(-1)?.[0] as { attachments?: typeof parts };
     expect(payload.attachments).toEqual(parts);
   });
