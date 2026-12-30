@@ -80,7 +80,7 @@ describe('list/search preview', () => {
 
   it('works for search_emails too', async () => {
     const { client } = buildClient({ 1: 'Hello there', 2: 'Nested text' });
-    const res = await service(client).searchEmails('a', '', { preview: true });
+    const res = await service(client).searchEmails('a', 'text', { preview: true });
     expect(res.items.map((m) => m.preview).sort()).toEqual(['Hello there', 'Nested text']);
   });
 

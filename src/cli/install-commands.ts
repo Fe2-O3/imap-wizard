@@ -166,13 +166,48 @@ function codexEmailTable(text: string): Record<string, unknown> | undefined {
     : undefined;
 }
 
+/**
+ * The lines of the email table that are not its header, `command` or `args`: keys the owner
+ * added, such as `enabled`, and comments. Read one TOML statement at a time, so a list or a
+ * text over several lines stays whole.
+ */
+function codexExtraLines(tableLines: string[]): string[] {
+  const kept: string[] = [];
+  let statement: string[] = [];
+  for (const line of tableLines.slice(1)) {
+    statement.push(line);
+    let keys: string[] | undefined;
+    try {
+      keys = Object.keys(parseTOML(statement.join('\n')));
+    } catch {
+      // The statement goes on in the next line.
+    }
+    if (keys) {
+      if (!keys.includes('command') && !keys.includes('args')) kept.push(...statement);
+      statement = [];
+    }
+  }
+  return kept;
+}
+
+/** The keys of a table other than the launch command, for a before and after comparison. */
+function extraKeys(table: Record<string, unknown> | undefined): string {
+  const { command: _command, args: _args, ...rest } = table ?? {};
+  return JSON.stringify(rest);
+}
+
 /** Returns the new file text. Throws if the result does not read back as asked. */
 export function setCodexEntry(text: string, entry: ServerEntry): string {
-  parseTOML(text); // refuse to edit a file that is already broken
-  const lines = text.split('\n');
+  const before = codexEmailTable(text); // throws on a file that is already broken
+  // Without the \r of a Windows file, which on its own is not valid TOML at the end of a line.
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
   const range = findCodexRange(lines);
   const block = codexBlock(entry);
+  // An entry without a command points at a URL, and the two cannot be merged.
+  const keep = typeof before?.command === 'string';
   if (range) {
+    if (keep) block.push(...codexExtraLines(lines.slice(range[0], range[1])));
     lines.splice(range[0], range[1] - range[0], ...block);
   } else {
     while (lines.length > 0 && lines.at(-1) === '') lines.pop();
@@ -180,7 +215,7 @@ export function setCodexEntry(text: string, entry: ServerEntry): string {
     lines.push(...block);
     lines.push('');
   }
-  const next = lines.join('\n');
+  const next = lines.join(eol);
   let landed: Record<string, unknown> | undefined;
   try {
     landed = codexEmailTable(next);
@@ -190,7 +225,8 @@ export function setCodexEntry(text: string, entry: ServerEntry): string {
   if (
     !landed ||
     landed.command !== entry.command ||
-    JSON.stringify(landed.args) !== JSON.stringify(entry.args)
+    JSON.stringify(landed.args) !== JSON.stringify(entry.args) ||
+    (keep && extraKeys(landed) !== extraKeys(before))
   ) {
     throw new Error(
       'Could not update [mcp_servers.email] safely. Add it to config.toml by hand (see the README).',
@@ -281,6 +317,16 @@ function describeEntry(entry: unknown): string | undefined {
   return `${e.command} ${args}`.trim();
 }
 
+/**
+ * What to keep of an entry that is being updated: everything the owner added by hand, such as
+ * `env` with the read-only switch. The launch command is replaced after this. An entry without a
+ * command points at a URL, which cannot be merged with one. (From Mailoo 670a4e9.)
+ */
+function keptFrom(existing: unknown): Record<string, unknown> {
+  if (typeof existing !== 'object' || existing === null) return {};
+  return 'command' in existing && existing.command ? { ...existing } : {};
+}
+
 interface JsonClientDef {
   name: string;
   id: string;
@@ -316,7 +362,7 @@ function jsonClient(def: JsonClientDef): McpClient {
       const servers = serversOf(cfg) ?? {};
       servers.email = def.toEntry
         ? def.toEntry(entry, servers.email)
-        : { command: entry.command, args: entry.args };
+        : { ...keptFrom(servers.email), command: entry.command, args: entry.args };
       cfg[def.serversKey] = servers;
       await writeJsonFile(def.configPath, cfg);
     },
@@ -376,6 +422,11 @@ function codexClient(): McpClient {
   };
 }
 
+/** Where Claude Code keeps its user-scope servers. Only ever read here. */
+function claudeCodeConfigPath(): string {
+  return path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json');
+}
+
 function claudeCodeClient(): McpClient {
   const run = async (args: string[]): Promise<boolean> => {
     const bin = await findOnPath('claude');
@@ -386,9 +437,11 @@ function claudeCodeClient(): McpClient {
     } catch (err) {
       const code = (err as { code?: unknown }).code;
       if (typeof code === 'number') return false; // ran, exited non-zero
-      throw new Error(
-        `claude ${args.slice(0, 2).join(' ')} failed: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      // The message quotes the whole command line, which can hold a password from `env`.
+      const reason = (err as { killed?: boolean }).killed
+        ? 'it took too long'
+        : String(code ?? 'it was stopped');
+      throw new Error(`claude ${args.slice(0, 2).join(' ')} failed: ${reason}`);
     }
   };
   return {
@@ -404,19 +457,40 @@ function claudeCodeClient(): McpClient {
         : { state: 'unregistered' };
     },
     async write(entry) {
+      // `add` only takes a whole entry, so what the owner added to the old one has to be read
+      // first. A file that cannot be read stops here, before anything is removed.
+      const config = await readJsonFile(claudeCodeConfigPath());
+      const servers = config.mcpServers as Record<string, unknown> | undefined;
+      const { command: _command, args: _args, type: _type, ...kept } = keptFrom(servers?.email);
+      const hasKept = Object.values(kept).some(
+        (v) => typeof v !== 'object' || v === null || Object.keys(v).length > 0,
+      );
+      const addJson = (value: unknown): Promise<boolean> =>
+        run(['mcp', 'add-json', '--scope', 'user', 'email', JSON.stringify(value)]);
       // `add` refuses a name that already exists, so clear any old one first.
       await run(['mcp', 'remove', '--scope', 'user', 'email']);
-      const ok = await run([
-        'mcp',
-        'add',
-        '--scope',
-        'user',
-        'email',
-        '--',
-        entry.command,
-        ...entry.args,
-      ]);
-      if (!ok) throw new Error('claude mcp add failed. Run it by hand to see why.');
+      let problem = 'claude mcp add failed. Run it by hand to see why.';
+      try {
+        const ok = await (hasKept
+          ? addJson({ type: 'stdio', ...kept, command: entry.command, args: entry.args })
+          : run(['mcp', 'add', '--scope', 'user', 'email', '--', entry.command, ...entry.args]));
+        if (ok) return;
+      } catch (err) {
+        problem = err instanceof Error ? err.message : String(err);
+      }
+      // The old entry is gone by now. Left like that, the next install would find nothing to keep
+      // and drop the owner's settings, the read-only switch among them.
+      const old = servers?.email;
+      if (old) {
+        // A failed or killed add can still have saved its entry, which blocks the name.
+        const restored = await run(['mcp', 'remove', '--scope', 'user', 'email'])
+          .then(() => addJson(old))
+          .catch(() => false);
+        problem += restored
+          ? ' The old entry is back in place.'
+          : ` The old entry was removed and could not be put back. Its settings (${Object.keys(old).join(', ')}) have to be added again by hand.`;
+      }
+      throw new Error(problem);
     },
     async remove() {
       const ok = await run(['mcp', 'remove', '--scope', 'user', 'email']);
@@ -481,7 +555,7 @@ export function getClients(): McpClient[] {
       configPath: path.join(codeUser, 'mcp.json'),
       serversKey: 'servers',
       toEntry: (entry, existing) => ({
-        ...(typeof existing === 'object' && existing !== null ? existing : {}),
+        ...keptFrom(existing),
         type: 'stdio',
         command: entry.command,
         args: entry.args,
@@ -500,7 +574,7 @@ export function getClients(): McpClient[] {
       serversKey: 'mcp',
       toEntry: (entry, existing) => ({
         // Keep what the owner added by hand, such as a longer timeout.
-        ...(typeof existing === 'object' && existing !== null ? existing : {}),
+        ...keptFrom(existing),
         type: 'local',
         command: [entry.command, ...entry.args],
         enabled: true,

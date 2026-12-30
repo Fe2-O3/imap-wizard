@@ -36,7 +36,7 @@ describe('broken SEARCH responses fail loudly', () => {
       getImapClient: async () => buildClient(undefined),
     } as never);
 
-    await expect(service.searchEmails('test', '', {})).rejects.toThrow(/SEARCH/);
+    await expect(service.searchEmails('test', 'invoice', {})).rejects.toThrow(/SEARCH/);
   });
 
   it('a genuine empty match set still returns an empty page, not an error', async () => {

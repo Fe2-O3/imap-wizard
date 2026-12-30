@@ -2719,6 +2719,14 @@
               "description": "Filter: true=replied, false=not replied",
               "type": "boolean"
             },
+            "before": {
+              "description": "Received before this date (ISO 8601)",
+              "type": "string"
+            },
+            "from": {
+              "description": "Filter by sender address or name",
+              "type": "string"
+            },
             "has_attachment": {
               "description": "Filter: true=has attachments, false=no attachments",
               "type": "boolean"
@@ -2754,6 +2762,18 @@
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
+              "type": "string"
+            },
+            "sent_before": {
+              "description": "Sent before this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "sent_since": {
+              "description": "Sent on or after this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "since": {
+              "description": "Received on or after this date (ISO 8601, e.g. 2026-10-01)",
               "type": "string"
             },
             "smaller_than": {
@@ -5016,6 +5036,14 @@
               "description": "Filter: true=replied, false=not replied",
               "type": "boolean"
             },
+            "before": {
+              "description": "Received before this date (ISO 8601)",
+              "type": "string"
+            },
+            "from": {
+              "description": "Filter by sender address or name",
+              "type": "string"
+            },
             "has_attachment": {
               "description": "Filter: true=has attachments, false=no attachments",
               "type": "boolean"
@@ -5051,6 +5079,18 @@
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
+              "type": "string"
+            },
+            "sent_before": {
+              "description": "Sent before this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "sent_since": {
+              "description": "Sent on or after this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "since": {
+              "description": "Received on or after this date (ISO 8601, e.g. 2026-10-01)",
               "type": "string"
             },
             "smaller_than": {
@@ -7301,6 +7341,14 @@
               "description": "Filter: true=replied, false=not replied",
               "type": "boolean"
             },
+            "before": {
+              "description": "Received before this date (ISO 8601)",
+              "type": "string"
+            },
+            "from": {
+              "description": "Filter by sender address or name",
+              "type": "string"
+            },
             "has_attachment": {
               "description": "Filter: true=has attachments, false=no attachments",
               "type": "boolean"
@@ -7336,6 +7384,18 @@
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
+              "type": "string"
+            },
+            "sent_before": {
+              "description": "Sent before this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "sent_since": {
+              "description": "Sent on or after this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "since": {
+              "description": "Received on or after this date (ISO 8601, e.g. 2026-10-01)",
               "type": "string"
             },
             "smaller_than": {
@@ -8823,6 +8883,14 @@
               "description": "Filter: true=replied, false=not replied",
               "type": "boolean"
             },
+            "before": {
+              "description": "Received before this date (ISO 8601)",
+              "type": "string"
+            },
+            "from": {
+              "description": "Filter by sender address or name",
+              "type": "string"
+            },
             "has_attachment": {
               "description": "Filter: true=has attachments, false=no attachments",
               "type": "boolean"
@@ -8858,6 +8926,18 @@
             "query": {
               "default": "",
               "description": "Search keyword (omit or leave empty to use filters only)",
+              "type": "string"
+            },
+            "sent_before": {
+              "description": "Sent before this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "sent_since": {
+              "description": "Sent on or after this date, by the email's own Date header (ISO 8601)",
+              "type": "string"
+            },
+            "since": {
+              "description": "Received on or after this date (ISO 8601, e.g. 2026-10-01)",
               "type": "string"
             },
             "smaller_than": {

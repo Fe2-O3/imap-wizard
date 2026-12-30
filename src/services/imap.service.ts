@@ -7,6 +7,7 @@
 import path from 'node:path';
 
 import type { ImapFlow, ListResponse } from 'imapflow';
+import { z } from 'zod';
 import { DEFAULT_SEND_LIMIT_MB, resolveSendLimitMb } from '../config/send-limit.js';
 import { CALENDAR_ATTACHMENTS_DIR } from '../config/xdg.js';
 import type { IConnectionManager } from '../connections/types.js';
@@ -73,6 +74,34 @@ export function toCrlf(raw: string | Buffer | Uint8Array): Buffer {
 // Helpers (must be defined before ImapService)
 // ---------------------------------------------------------------------------
 
+// An unreadable date is left out of the search by imapflow, so the answer holds every date and
+// looks filtered. `Date` alone also turns 30 February into March and "today-7" into July 2001.
+const searchDateInput = z.union([z.iso.date(), z.iso.datetime({ offset: true, local: true })]);
+
+/** A date filter, checked. (From Mailoo d27efc6 and 336b7db.) */
+function searchDate(name: string, value: string | undefined): Date | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (!searchDateInput.safeParse(value).success || Number.isNaN(date.getTime())) {
+    throw new Error(`${name} must be an ISO 8601 date such as 2026-10-01, got "${value}"`);
+  }
+  return date;
+}
+
+/**
+ * A size filter in whole bytes: servers refuse a fraction. Rounded outwards, so a message right at
+ * the limit is kept. imapflow leaves out a zero, which would turn "smaller than nothing" into
+ * every message. (From Mailoo d27efc6 and 336b7db.)
+ */
+function searchSize(kind: 'larger' | 'smaller', kilobytes: number): number {
+  const bytes = kilobytes * 1024;
+  const limit = kind === 'larger' ? Math.floor(bytes) : Math.ceil(bytes);
+  if (!Number.isSafeInteger(limit)) {
+    throw new Error(`${kind}_than must be a size in KB, got ${kilobytes}`);
+  }
+  return Math.max(kind === 'larger' ? 0 : 1, limit);
+}
+
 function parseAddress(addr: { name?: string; address?: string } | undefined): EmailAddress {
   // Names and addresses come from the sender: one clean line each, no control or bidi characters.
   return {
@@ -108,6 +137,23 @@ interface AttachmentPart {
   size: number;
   /** IMAP part number, e.g. "2" or "1.2". A single-part message is part "1". */
   partPath: string;
+}
+
+interface DraftFilePart extends Omit<AttachmentPart, 'filename'> {
+  filename?: string;
+  disposition: 'attachment' | 'inline';
+  /** Content-ID without its angle brackets: what the HTML names in `cid:`. */
+  cid?: string;
+}
+
+/** A part of a stored message, in the shape nodemailer attaches it. */
+export interface FetchedAttachment {
+  filename?: string;
+  content: string;
+  contentType: string;
+  encoding: 'base64';
+  contentDisposition?: 'attachment' | 'inline';
+  cid?: string;
 }
 
 type StructureNode = Record<string, unknown>;
@@ -187,6 +233,38 @@ function attachmentParts(bodyStructure: unknown): AttachmentPart[] {
         typeof node.type === 'string' ? node.type.toLowerCase() : 'application/octet-stream',
       size: (node.size as number) ?? 0,
       partPath: path || (single ? '1' : ''),
+    }));
+}
+
+/**
+ * What a draft holds besides the text that becomes the body of the sent mail. The draft goes to
+ * Trash once it is sent, so unlike `attachmentParts` this leaves nothing out: inline images,
+ * calendar parts and unnamed parts count too. An attached message is one file, not its parts.
+ * (Adapted from Mailoo 84ecd4b.)
+ */
+function draftFileParts(bodyStructure: unknown): DraftFilePart[] {
+  const { first, second } = selectBodyGroups(collectTextParts(bodyStructure));
+  const body = new Set([...first, ...second].map((p) => p.path));
+  const leaves = (node: StructureNode, path: string): { node: StructureNode; path: string }[] => {
+    const own = (node.part as string | undefined) ?? path;
+    if (isMultipartNode(node)) {
+      return ((node.childNodes ?? []) as StructureNode[]).flatMap((child, i) =>
+        leaves(child, own ? `${own}.${i + 1}` : String(i + 1)),
+      );
+    }
+    return [{ node, path: own || '1' }];
+  };
+  if (!bodyStructure || typeof bodyStructure !== 'object') return [];
+  return leaves(bodyStructure as StructureNode, '')
+    .filter(({ node, path }) => !(isTextNode(node) && body.has(path)))
+    .map(({ node, path }) => ({
+      filename: partFilename(node),
+      mimeType:
+        typeof node.type === 'string' ? node.type.toLowerCase() : 'application/octet-stream',
+      size: (node.size as number) ?? 0,
+      partPath: path,
+      disposition: node.disposition === 'attachment' ? 'attachment' : 'inline',
+      ...(typeof node.id === 'string' && node.id ? { cid: node.id.replace(/^<|>$/g, '') } : {}),
     }));
 }
 
@@ -361,6 +439,8 @@ interface TextPart {
   /** Content subtype: "plain" | "html" | … (derived from the full MIME type) */
   subtype: string;
   size: number;
+  /** The server says the part holds nothing, as opposed to giving no size. */
+  empty?: boolean;
 }
 
 /**
@@ -424,6 +504,7 @@ function textPartsIn(
       path,
       subtype,
       size: typeof bs.size === 'number' ? bs.size : 0,
+      ...(bs.size === 0 ? { empty: true } : {}),
     });
   }
 
@@ -527,7 +608,8 @@ export async function fetchBodyBundle(
     try {
       const section = isSinglePart && target.path === '1' ? 'TEXT' : target.path;
       const part = await client.download(String(uid), section, { uid: true });
-      if (!part?.content) return undefined;
+      // Some servers answer NIL for a part that is empty, which is not a missing part.
+      if (!part?.content) return target.empty ? '' : undefined;
       const chunks: Buffer[] = [];
       // eslint-disable-next-line no-restricted-syntax
       for await (const chunk of part.content) {
@@ -535,7 +617,11 @@ export async function fetchBodyBundle(
       }
       // format=flowed is already unwrapped by ImapFlow's download() for text/plain,
       // so unwrapping again here would strip a second layer of space-stuffing.
-      return Buffer.concat(chunks).toString('utf-8');
+      const content = Buffer.concat(chunks);
+      // Nothing, for a part the server gave a size: not read. A few bytes can be line ends that
+      // decode to nothing.
+      if (content.length === 0 && target.size > 4) return undefined;
+      return content.toString('utf-8');
     } catch (err) {
       // A dropped connection is not "no body": fail the read (it may be served from the cache)
       // instead of showing an empty message as if it were complete.
@@ -997,6 +1083,8 @@ export default class ImapService {
       preview?: boolean;
     } = {},
   ): Promise<PaginatedResult<EmailMeta>> {
+    const since = searchDate('since', options.since);
+    const before = searchDate('before', options.before);
     const client = await this.connections.getImapClient(accountName);
     const mailbox = sanitizeMailboxName(options.mailbox ?? 'INBOX');
     const page = options.page ?? 1;
@@ -1006,8 +1094,8 @@ export default class ImapService {
     try {
       // Build search criteria
       const search: Record<string, unknown> = {};
-      if (options.since) search.since = new Date(options.since);
-      if (options.before) search.before = new Date(options.before);
+      if (since) search.since = since;
+      if (before) search.before = before;
       if (options.from) search.from = options.from;
       if (options.subject) search.subject = options.subject;
       if (options.seen !== undefined) search.seen = options.seen;
@@ -1265,7 +1353,14 @@ export default class ImapService {
       mailbox?: string;
       page?: number;
       pageSize?: number;
+      from?: string;
       to?: string;
+      /** When the server received the mail. */
+      since?: string;
+      before?: string;
+      /** The date the sender wrote in the mail. */
+      sentSince?: string;
+      sentBefore?: string;
       hasAttachment?: boolean;
       largerThan?: number;
       smallerThan?: number;
@@ -1276,11 +1371,35 @@ export default class ImapService {
       preview?: boolean;
     } = {},
   ): Promise<PaginatedResult<EmailMeta>> {
+    const sanitizedQuery = query ? sanitizeSearchQuery(query) : '';
+    const dates = {
+      since: searchDate('since', options.since),
+      before: searchDate('before', options.before),
+      sentSince: searchDate('sent_since', options.sentSince),
+      sentBefore: searchDate('sent_before', options.sentBefore),
+    };
+    // Without any criteria the server returns the whole mailbox, which reads as a search result.
+    const hasCriteria =
+      sanitizedQuery !== '' ||
+      !!options.from ||
+      !!options.to ||
+      Object.values(dates).some((date) => date !== undefined) ||
+      options.hasAttachment !== undefined ||
+      options.largerThan !== undefined ||
+      options.smallerThan !== undefined ||
+      options.answered !== undefined;
+    if (!hasCriteria) {
+      throw new Error(
+        'search_emails needs a query or at least one filter: from, to, since, before, sent_since, ' +
+          'sent_before, has_attachment, larger_than, smaller_than or answered. ' +
+          'Use list_emails to browse a mailbox.',
+      );
+    }
+
     const client = await this.connections.getImapClient(accountName);
     const mailbox = sanitizeMailboxName(options.mailbox ?? 'INBOX');
     const page = options.page ?? 1;
     const pageSize = options.pageSize ?? 20;
-    const sanitizedQuery = query ? sanitizeSearchQuery(query) : '';
 
     const lock = await ImapService.lockMailbox(client, mailbox);
     try {
@@ -1292,14 +1411,20 @@ export default class ImapService {
       // Build additional filters as AND conditions
       const andConditions: Record<string, unknown>[] = [baseCriteria];
 
+      if (options.from) {
+        andConditions.push({ from: options.from });
+      }
       if (options.to) {
         andConditions.push({ to: options.to });
       }
+      for (const [name, date] of Object.entries(dates)) {
+        if (date) andConditions.push({ [name]: date });
+      }
       if (options.largerThan !== undefined) {
-        andConditions.push({ larger: options.largerThan * 1024 });
+        andConditions.push({ larger: searchSize('larger', options.largerThan) });
       }
       if (options.smallerThan !== undefined) {
-        andConditions.push({ smaller: options.smallerThan * 1024 });
+        andConditions.push({ smaller: searchSize('smaller', options.smallerThan) });
       }
       if (options.answered === true) {
         andConditions.push({ answered: true });
@@ -2031,11 +2156,14 @@ export default class ImapService {
       disableFileAccess: true,
       disableUrlAccess: true,
     });
-    const rawMessage: Buffer = await (
-      composer as unknown as { compile: () => { build: () => Promise<Buffer> } }
-    )
-      .compile()
-      .build();
+    const node = (
+      composer as unknown as {
+        compile: () => { keepBcc: boolean; build: () => Promise<Buffer> };
+      }
+    ).compile();
+    // nodemailer leaves Bcc out of what it builds. In a draft that loses those recipients.
+    node.keepBcc = true;
+    const rawMessage = await node.build();
 
     const appendResult = await imapCommand(`Saving draft to "${draftsPath}"`, () =>
       client.append(draftsPath, toCrlf(rawMessage), ['\\Draft', '\\Seen']),
@@ -2724,9 +2852,9 @@ export default class ImapService {
     emailId: string,
     mailbox = 'INBOX',
     maxTotalEncodedBytes = 25 * 1024 * 1024,
-  ): Promise<
-    Array<{ filename: string; content: string; contentType: string; encoding: 'base64' }>
-  > {
+    /** For a draft about to be sent: every part that is not its text, inline images included. */
+    { wholeDraft = false }: { wholeDraft?: boolean } = {},
+  ): Promise<FetchedAttachment[]> {
     const uid = parseUid(emailId);
     const client = await this.connections.getImapClient(accountName);
 
@@ -2742,32 +2870,31 @@ export default class ImapService {
         throw new Error(`Email ${emailId} not found in ${mailbox}`);
       }
 
-      const parts = attachmentParts(msg.bodyStructure);
+      const parts: (AttachmentPart | DraftFilePart)[] = wholeDraft
+        ? draftFileParts(msg.bodyStructure)
+        : attachmentParts(msg.bodyStructure);
       if (parts.length === 0) return [];
 
       const totalEncodedBytes = parts.reduce((sum, part) => sum + Math.ceil(part.size / 3) * 4, 0);
       if (totalEncodedBytes > maxTotalEncodedBytes) {
         const maxTotalMb = Math.floor(maxTotalEncodedBytes / (1024 * 1024));
         throw new Error(
-          `Original carries about ${Math.ceil(totalEncodedBytes / 1024 / 1024)}MB of ` +
+          `${wholeDraft ? 'The draft' : 'Original'} carries about ${Math.ceil(totalEncodedBytes / 1024 / 1024)}MB of ` +
             `base64-encoded attachments, exceeding the ${maxTotalMb}MB outbound limit. ` +
-            `Forward without attachments or send them another way.`,
+            `${wholeDraft ? 'Remove some' : 'Forward without attachments'} or send them another way.`,
         );
       }
 
-      const out: Array<{
-        filename: string;
-        content: string;
-        contentType: string;
-        encoding: 'base64';
-      }> = [];
+      const out: FetchedAttachment[] = [];
 
       for (const part of parts) {
         if (!part.partPath) continue;
         // eslint-disable-next-line no-await-in-loop
         const downloadResult = await client.download(String(uid), part.partPath, { uid: true });
         if (!downloadResult?.content) {
-          throw new Error(`Failed to download attachment "${part.filename}"`);
+          throw new Error(
+            `Failed to download attachment "${part.filename ?? `part ${part.partPath}`}"`,
+          );
         }
 
         const chunks: Buffer[] = [];
@@ -2776,12 +2903,20 @@ export default class ImapService {
           chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         }
         const content = Buffer.concat(chunks);
+        if (wholeDraft && content.length === 0 && part.size > 0) {
+          throw new Error(
+            `The server returned no content for "${part.filename ?? `part ${part.partPath}`}"`,
+          );
+        }
 
         out.push({
           filename: part.filename,
           content: content.toString('base64'),
           contentType: part.mimeType,
           encoding: 'base64',
+          ...('disposition' in part
+            ? { contentDisposition: part.disposition, ...(part.cid ? { cid: part.cid } : {}) }
+            : {}),
         });
       }
 

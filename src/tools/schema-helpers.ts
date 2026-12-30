@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { delimitUntrusted } from '../safety/untrusted-content.js';
 import type { OutgoingAttachmentInput } from '../services/outgoing-attachments.js';
-import type { DryRunPlan } from '../types/index.js';
+import type { DryRunPlan, SendResult } from '../types/index.js';
 
 /**
  * One outgoing attachment: inline base64 bytes, or the absolute path of a local file.
@@ -57,6 +57,16 @@ export function toOutgoingAttachments(
     path: a.path,
     cid: a.cid,
   }));
+}
+
+/** The warnings of a send that went out, each on its own line, to append to the success text. */
+export function warningLines(result: Pick<SendResult, 'warnings'>): string {
+  return (result.warnings ?? []).map((w) => `\n⚠️ ${w}`).join('');
+}
+
+/** Refused recipients for the audit log entry of a send, when there were any. */
+export function refusedForAudit(result: Pick<SendResult, 'rejected'>): { rejected?: string[] } {
+  return result.rejected?.length ? { rejected: result.rejected } : {};
 }
 
 /** Reusable `dryRun` parameter for write tools. */

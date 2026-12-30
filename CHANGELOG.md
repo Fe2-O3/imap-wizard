@@ -15,6 +15,7 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 - Replies now quote the original message below your text, like a normal mail app (turn off with `quoteOriginal=false`). An HTML original is quoted as plain escaped text, never as live markup. A very long original is cut so the reply stays within the body size limit.
 - Inline images: an attachment on `send_email` or `reply_email` can have a `cid`, and an HTML body shows it with `<img src="cid:...">`. The usual file-path rules and size limit still apply.
 - `list_emails` and `search_emails` can show a short preview of each message with `preview=true`. It is off by default, so lists stay short and cheap.
+- `search_emails` can filter by sender (`from`) and by date: `since` and `before` for when the mail arrived, `sent_since` and `sent_before` for the date the sender wrote. (From upstream.)
 
 ### Fixed
 
@@ -22,12 +23,23 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 - Text inside an attached email (a forward sent as an attachment, or the original inside a bounce) is no longer taken as the body of the message itself.
 - Mail headers with non-English text (for example a header rule on an accented value, or the headers `get_email` shows) are now decoded instead of showing `=?UTF-8?...?=`. Calendar invites saved in a non-UTF-8 charset (such as Latin-1) now read correctly.
 - Opening a long thread no longer sends several searches and downloads per message. A 30-message thread on a slow link opens about four times faster. If the connection drops partway, the call now fails instead of returning part of the thread.
+- If the mail server refuses some recipients and accepts the others, the result now names the refused ones. It used to say the mail was sent and nothing more. This covers send, reply, forward, drafts, templates, scheduled mail (as a logged warning) and the command line. (Adapted from Mailoo by Bitfloo.)
+- `send_draft` never sends a draft it could not read in full. It used to send a blank mail when the text could not be downloaded, then move the draft to Trash. `forward_email` refuses too, instead of forwarding an empty or cut original. (Adapted from Mailoo by Bitfloo.)
+- `save_draft` keeps Bcc recipients. They used to be left out of the saved draft without a word, so `send_draft` never mailed them.
+- `send_draft` now sends inline images, such as a signature logo, and every other part of the draft. (Adapted from Mailoo by Bitfloo.)
+- A date the server cannot use, such as `31.12.2020`, is now an error in `list_emails`. It used to be ignored, so mail of every date came back as if it were filtered. Size filters in `search_emails` are sent as whole bytes, and `smaller_than=0` no longer matches everything. (Adapted from Mailoo by Bitfloo.)
+- Running `install` again keeps what you added to the entry by hand, such as `env` with the read-only setting. It used to be lost in Claude Desktop, Claude Code, Cursor and Windsurf, so the server could come back able to write. If Claude Code refuses the new entry, the old one is put back. Codex keeps its extra keys and comments. (Adapted from Mailoo by Bitfloo.)
+- A plain-text forward of an HTML-only email carries readable text instead of raw tags. (From upstream.)
+- Crafted HTML in an email can no longer keep the server busy for minutes while it is turned into text.
 
 ### Changed
 
 - README: the test count is current.
 - HTML mail (send, reply, send draft) now also carries a plain-text version, so text-only readers and spam filters see readable content.
 - Listing and searching a large mailbox is much faster. Message dates and attachment flags never change, so they are now asked for once per connection and remembered, instead of being fetched for every matching message on every page.
+- HTML mail shown as text keeps link addresses, quotes, numbered lists, table cells and image names. Links used to lose their address, and the cells of a table ran together. `format=stripped` now also drops the quoted part of HTML replies. (Rules from upstream; the converter is new.)
+- `search_emails` with no query and no filter is refused, because it returned the whole mailbox. Use `list_emails` to browse.
+- `list_emails` accepts only ISO 8601 dates, such as `2026-10-01`.
 
 ## [0.3.7] — 2026-12-16
 

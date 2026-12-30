@@ -380,6 +380,7 @@ async function runCommand(command: string, svc: CliServices, argv: string[]): Pr
         attachments,
       });
       console.log(`Reply sent. Message-ID: ${result.messageId}`);
+      for (const warning of result.warnings ?? []) console.log(`Warning: ${warning}`);
       return;
     }
     case 'send': {
@@ -420,6 +421,7 @@ async function runCommand(command: string, svc: CliServices, argv: string[]): Pr
         attachments,
       });
       console.log(`Sent to ${to.join(', ')}. Message-ID: ${result.messageId}`);
+      for (const warning of result.warnings ?? []) console.log(`Warning: ${warning}`);
       return;
     }
     default:

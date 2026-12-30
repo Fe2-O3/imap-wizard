@@ -14,7 +14,9 @@ import {
   dryRunParam,
   dryRunResult,
   inlineAttachmentInput,
+  refusedForAudit,
   toOutgoingAttachments,
+  warningLines,
 } from './schema-helpers.js';
 
 export default function registerSendTools(server: McpServer, smtpService: SmtpService): void {
@@ -78,14 +80,14 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         await audit.log(
           'send_email',
           params.account,
-          { to: params.to, subject: params.subject },
+          { to: params.to, subject: params.subject, ...refusedForAudit(result) },
           'ok',
         );
         return {
           content: [
             {
               type: 'text' as const,
-              text: `✅ Email sent successfully!\nTo: ${params.to.join(', ')}\nSubject: ${params.subject}\nMessage-ID: ${result.messageId}`,
+              text: `✅ Email sent successfully!\nTo: ${params.to.join(', ')}\nSubject: ${params.subject}\nMessage-ID: ${result.messageId}${warningLines(result)}`,
             },
           ],
         };
@@ -162,7 +164,7 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         await audit.log(
           'reply_email',
           params.account,
-          { emailId: params.emailId, mailbox: params.mailbox },
+          { emailId: params.emailId, mailbox: params.mailbox, ...refusedForAudit(result) },
           'ok',
         );
         return {
@@ -267,14 +269,14 @@ export default function registerSendTools(server: McpServer, smtpService: SmtpSe
         await audit.log(
           'forward_email',
           params.account,
-          { to: params.to, emailId: params.emailId },
+          { to: params.to, emailId: params.emailId, ...refusedForAudit(result) },
           'ok',
         );
         return {
           content: [
             {
               type: 'text' as const,
-              text: `✅ Email forwarded successfully!\nTo: ${params.to.join(', ')}\nMessage-ID: ${result.messageId}`,
+              text: `✅ Email forwarded successfully!\nTo: ${params.to.join(', ')}\nMessage-ID: ${result.messageId}${warningLines(result)}`,
             },
           ],
         };

@@ -11,7 +11,7 @@ import path from 'node:path';
 
 import { SCHEDULED_DIR, SCHEDULED_SENT_DIR } from '../config/xdg.js';
 import audit from '../safety/audit.js';
-import type { ScheduledEmail } from '../types/index.js';
+import type { ScheduledEmail, SendResult } from '../types/index.js';
 import type ImapService from './imap.service.js';
 import type SmtpService from './smtp.service.js';
 import { UncertainSendError } from './smtp.service.js';
@@ -38,6 +38,8 @@ export interface CheckResult {
   unknown: number;
   /** Jobs held back by a temporary problem, to be tried again later. */
   deferred: number;
+  /** Jobs that went out, but not to every recipient. Also in `errors`, for the command line. */
+  partlyRefused: string[];
   errors: string[];
   /** Why nothing was sent (read-only mode). */
   skipped?: string;
@@ -243,7 +245,14 @@ export default class SchedulerService {
 
   /* eslint-disable no-await-in-loop, no-continue -- Sequential file processing required */
   async checkAndSend(): Promise<CheckResult> {
-    const result: CheckResult = { sent: 0, failed: 0, unknown: 0, deferred: 0, errors: [] };
+    const result: CheckResult = {
+      sent: 0,
+      failed: 0,
+      unknown: 0,
+      deferred: 0,
+      partlyRefused: [],
+      errors: [],
+    };
     await SchedulerService.ensureDirs();
 
     let files: string[];
@@ -385,7 +394,7 @@ export default class SchedulerService {
     }
     // From here on, filePath is stale — use lockPath until we move to sent/
 
-    let sendResult: { messageId: string };
+    let sendResult: SendResult;
     try {
       // Send — preserve threading headers
       sendResult = await this.smtpService.sendEmail(job.account, {
@@ -409,11 +418,23 @@ export default class SchedulerService {
     job.sentMessageId = sendResult.messageId;
     delete job.sendingAt;
     delete job.retryAfter;
+    // The job is done, but the owner has to hear who did not get it.
+    if (sendResult.rejected?.length) {
+      const refused = (sendResult.warnings ?? []).join(' ');
+      job.lastError = refused;
+      result.partlyRefused.push(`${file}: ${refused}`);
+      result.errors.push(`${file}: ${refused}`);
+    }
     result.sent += 1;
     void audit.log(
       'scheduled_send',
       job.account,
-      { scheduleId: job.id, to: job.to, subject: job.subject },
+      {
+        scheduleId: job.id,
+        to: job.to,
+        subject: job.subject,
+        ...(sendResult.rejected?.length ? { rejected: sendResult.rejected } : {}),
+      },
       'ok',
     );
 

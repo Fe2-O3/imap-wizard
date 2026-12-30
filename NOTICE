@@ -58,5 +58,17 @@ The adapted files are:
   src/tools/sieve.tool.ts                    Sieve tool shapes (the previews,
                                              backups and allowlist are original)
 
+Later fixes adapted from Mailoo, each from the commit named:
+
+  src/services/smtp.service.ts               refused recipients (1a85408); drafts and
+                                             forwards that could not be read (ddd1905)
+  src/services/imap.service.ts               every part of a draft (84ecd4b); date and
+                                             size filters (d27efc6, 336b7db)
+  src/cli/install-commands.ts                settings kept on install (670a4e9; Claude
+                                             Code and Codex are added here)
+  src/services/partly-refused.test.ts        tests for the above
+  src/services/draft-whole.test.ts
+  src/services/search-filters.test.ts
+
 "Mailoo" and "Bitfloo" are names of their respective owners. They are used here
 only to attribute the code above and are not used as branding for this project.
