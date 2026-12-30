@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe2-O3/imap-wizard)) are recorded in this file.
+This file lists what changed in each release of [IMAP Wizard](https://github.com/Fe2-O3/imap-wizard).
 
-- This fork starts its **own version line at 0.1.0** (2026-09-28). The package was previously frozen at the upstream development version `0.3.0`.
-- Everything at or before the fork point (2026-08-21, `7fe8916`) is inherited upstream history. For the original project's releases — v0.1.0 through **v0.5.1** — see the **[codefuturist/email-mcp releases page](https://github.com/codefuturist/email-mcp/releases)** and their changelog.
-- The format loosely follows [Keep a Changelog](https://keepachangelog.com/); commit messages follow [Conventional Commits](https://www.conventionalcommits.org/).
+- IMAP Wizard is a fork of [codefuturist/email-mcp](https://github.com/codefuturist/email-mcp), called "the original project" below. It has had its own version numbers since 0.1.0 (2026-09-28).
+- Anything before the fork (2026-08-21, `7fe8916`) belongs to the original project. See its [releases page](https://github.com/codefuturist/email-mcp/releases).
+- Some code is adapted from [Mailoo](https://github.com/Bitfloo/mailoo) by Bitfloo. Those entries say so.
 
 ## [Unreleased]
 
@@ -12,278 +12,322 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ### Added
 
-- Replies now quote the original message below your text, like a normal mail app (turn off with `quoteOriginal=false`). An HTML original is quoted as plain escaped text, never as live markup. A very long original is cut so the reply stays within the body size limit. If the server cannot hand over the whole original, the quote says so and the result carries a warning.
-- Inline images: an attachment on `send_email` or `reply_email` can have a `cid`, and an HTML body shows it with `<img src="cid:...">`. The usual file-path rules and size limit still apply.
-- `list_emails` and `search_emails` can show a short preview of each message with `preview=true`. It is off by default, so lists stay short and cheap.
-- `search_emails` can filter by sender (`from`) and by date: `since` and `before` for when the mail arrived, `sent_since` and `sent_before` for the date the sender wrote. (From upstream.)
+- Replies now quote the original message below your text, as a normal mail app does. Set `quoteOriginal=false` to turn this off. HTML originals are quoted as plain text. Very long originals are shortened to fit the size limit. If the whole original could not be read, the quote says so and you get a warning.
+- You can put images inside an email. Give an attachment a `cid` in `send_email` or `reply_email`, then show it in the HTML body with `<img src="cid:...">`. The usual file and size limits apply.
+- `list_emails` and `search_emails` can show a short preview of each message. Set `preview=true`; it is off by default.
+- `search_emails` can filter by sender (`from`) and by date. Use `since` and `before` for when the mail arrived, or `sent_since` and `sent_before` for the date the sender wrote. (From the original project.)
 
 ### Fixed
 
-- Reading a message now shows every text part, so a note split around an inline image is no longer cut after the first piece. At most 20 parts and about 5 MB of each kind (plain or HTML) are read; past that the body is marked incomplete.
-- Text inside an attached email (a forward sent as an attachment, or the original inside a bounce) is no longer taken as the body of the message itself.
-- Mail headers with non-English text (for example a header rule on an accented value, or the headers `get_email` shows) are now decoded instead of showing `=?UTF-8?...?=`. Calendar invites saved in a non-UTF-8 charset (such as Latin-1) now read correctly.
-- Opening a long thread no longer sends several searches and downloads per message. A 30-message thread on a slow link opens about four times faster. If the connection drops partway, the call now fails instead of returning part of the thread.
-- If the mail server refuses some recipients and accepts the others, the result now names the refused ones. It used to say the mail was sent and nothing more. This covers send, reply, forward, drafts, templates, scheduled mail (as a logged warning) and the command line. (Adapted from Mailoo by Bitfloo.)
-- `send_draft` never sends a draft it could not read in full. It used to send a blank mail when the text could not be downloaded, then move the draft to Trash. `forward_email` refuses too, instead of forwarding an empty or cut original. (Adapted from Mailoo by Bitfloo.)
-- `save_draft` keeps Bcc recipients. They used to be left out of the saved draft without a word, so `send_draft` never mailed them.
-- `send_draft` now sends inline images, such as a signature logo, and every other part of the draft. (Adapted from Mailoo by Bitfloo.)
-- A date the server cannot use, such as `31.12.2020`, is now an error in `list_emails`. It used to be ignored, so mail of every date came back as if it were filtered. Size filters in `search_emails` are sent as whole bytes, and `smaller_than=0` no longer matches everything. (Adapted from Mailoo by Bitfloo.)
-- Running `install` again keeps what you added to the entry by hand, such as `env` with the read-only setting. It used to be lost in Claude Desktop, Claude Code, Cursor and Windsurf, so the server could come back able to write. If Claude Code refuses the new entry, the old one is put back. Codex keeps its extra keys and comments. (Adapted from Mailoo by Bitfloo.)
-- A plain-text forward of an HTML-only email carries readable text instead of raw tags. (From upstream.)
-- Crafted HTML in an email can no longer keep the server busy for minutes while it is turned into text.
+- A message with an image in the middle of the text is no longer cut off at the image. Up to 20 text parts and about 5 MB each of plain text and HTML are read. Beyond that, the message is marked incomplete.
+- Text inside an attached email, such as a forward or a bounce, is no longer mistaken for the message itself.
+- Headers with accents or non-English text are now readable instead of showing codes like `=?UTF-8?...?=`. Calendar invites saved in older text encodings, such as Latin-1, now read correctly.
+- Long threads open faster: a 30-message thread on a slow connection opens about four times faster. If the connection drops partway, you get an error instead of part of the thread.
+- If the mail server refuses some recipients, the result now names them. Before, it only said the mail was sent. This covers sending, replying, forwarding, drafts, templates and the command line. For scheduled mail, the warning goes to the log. (Adapted from Mailoo.)
+- `send_draft` no longer sends a blank email when it cannot read the whole draft. It used to do that and then move the draft to Trash. `forward_email` also refuses to forward a message it could not read in full. (Adapted from Mailoo.)
+- `save_draft` keeps Bcc recipients. They used to be dropped without a warning, so `send_draft` never mailed them.
+- `send_draft` now sends every part of the draft, including inline images such as a signature logo. (Adapted from Mailoo.)
+- `list_emails` now reports an error for a date it cannot use, such as `31.12.2020`. Before, it ignored the date and returned mail from any date. In `search_emails`, size filters now use whole bytes, and `smaller_than=0` no longer matches everything. (Adapted from Mailoo.)
+- Running `install` again keeps your own changes to the entry, such as the read-only setting. They used to be lost in Claude Desktop, Claude Code, Cursor and Windsurf, which could turn write access back on. If Claude Code refuses the new entry, the old one is put back. Codex keeps its extra settings and comments. (Adapted from Mailoo.)
+- Forwarding an HTML-only email as plain text now gives readable text instead of raw tags. (From the original project.)
+- A deliberately malformed HTML email can no longer tie up the server for minutes.
 
 ### Changed
 
-- README: the test count is current.
-- HTML mail (send, reply, send draft) now also carries a plain-text version, so text-only readers and spam filters see readable content.
-- Listing and searching a large mailbox is much faster. Message dates and attachment flags never change, so they are now asked for once per connection and remembered, instead of being fetched for every matching message on every page.
-- HTML mail shown as text keeps link addresses, quotes, numbered lists, table cells and image names. Links used to lose their address, and the cells of a table ran together. `format=stripped` now also drops the quoted part of HTML replies. (Rules from upstream; the converter is new.)
-- `search_emails` with no query and no filter is refused, because it returned the whole mailbox. Use `list_emails` to browse.
-- `list_emails` accepts only ISO 8601 dates, such as `2026-10-01`.
+- HTML emails you send now include a plain-text version, for text-only mail apps and spam filters.
+- Listing and searching large mailboxes is much faster, because message dates and attachment details are remembered for the length of the connection.
+- HTML emails shown as text now keep link addresses, quotes, numbered lists, table cells and image names. `format=stripped` also removes the quoted part of HTML replies. (Rules from the original project; the converter is new.)
+- `search_emails` now needs a search term or a filter, because an empty search returned the whole mailbox. Use `list_emails` to browse.
+- `list_emails` only accepts dates written like `2026-10-01` (ISO 8601).
+- The test count in the README is up to date.
 
 ## [0.3.7] — 2026-12-16
 
 ### Added
 
-- Pick what your AI can do. Setup shows one screen of tick boxes sorted by risk: read (always on), drafts, send, tidy up, delete, calendar, filter rules, reports, templates, alerts, and the sign-in code catcher. Every feature is listed. Safe ones start ticked (read, drafts, tidy up, calendar: 29 tools instead of 62); send, delete, rules and the code catcher start off. Ticking templates adds an example template; ticking the code catcher turns it on.
-- Bulk actions can delete only when the "Delete mail" box is ticked.
-- New `imap-wizard tools` command to change the choice later (`show`, `set drafts,send`, `reset`). It edits only the one `tools` line in config.toml, so comments stay.
-- The log now says why the server stopped, for example "the MCP client closed the connection". Clients often call any stop "unexpected", so this tells a normal stop from a crash.
+- Choose what your AI app is allowed to do. Setup shows one screen of tick boxes, sorted by risk: read, drafts, send, tidy up, delete, calendar, filter rules, reports, templates, alerts and the sign-in code finder.
+  - Reading is always on. Drafts, tidy up and calendar start ticked, which gives 29 tools instead of 62.
+  - Sending, deleting, filter rules and the sign-in code finder start off.
+  - Ticking templates adds an example template. Ticking the sign-in code finder turns it on.
+- Bulk actions can only delete mail if the "Delete mail" box is ticked.
+- Change your choice later with `imap-wizard tools` (`show`, `set drafts,send` or `reset`). It only edits the `tools` line in `config.toml`, so your comments stay.
+- The choice is stored in the new `settings.tools` setting (or `MCP_EMAIL_TOOLS`). When set, it overrides `toolset`. The `full`, `core` and `minimal` presets and `read_only` work as before.
 - `imap-wizard install` now also sets up Claude Code, VS Code, Codex and OpenCode.
-- Setup ends by offering to connect the server to your AI app. Say no and it shows the `npx` commands to run later.
-- New `settings.tools` setting (env `MCP_EMAIL_TOOLS`). When set it wins over `toolset`. The `full`, `core` and `minimal` presets and `read_only` work as before.
+- Setup ends by offering to connect to your AI app. If you say no, it shows the `npx` commands to run later.
+- The log now says why the server stopped, for example "the MCP client closed the connection". This helps you tell a normal stop from a crash.
 
 ### Changed
 
-- README: the test count is current, and a note explains why the server and config folder are named `email-mcp` while the package is `imap-wizard`.
-- On Node older than 22.13 the server no longer crashes at start with "No such built-in module: node:sqlite". It starts, serves every tool live, and logs that the local cache needs Node 22.13 or newer.
-- Setup checks each answer where you type it. A half email address (`me@example`), a port that is not a number, or a host with spaces is caught on the spot with a plain hint, instead of throwing away every answer at the end with the wrong advice ("Change the security setting"). If a server setting is still refused, setup offers to fix just those and keeps the rest.
-- Setup no longer asks three SMTP "pool" questions. It uses one connection for up to 100 messages, which suits normal mailboxes. You can still change `[accounts.smtp.pool]` in config.toml.
-- The end of setup used to show a config snippet that ran a global `imap-wizard` command most people do not have. It now uses `npx`.
-- Less log noise. A background sync cut off by shutdown is logged as info, not a warning. Node's "SQLite is an experimental feature" notice is no longer printed on every start; other warnings still are.
+- The server no longer crashes at startup on Node versions older than 22.13. Every tool works, but the local cache needs Node 22.13 or newer, and the log says so.
+- Setup checks each answer as you type it. A half-finished email address, a port that is not a number or a host with spaces is caught right away. If any server settings are still refused, you can fix just those and keep the rest.
+- Setup no longer asks three technical questions about SMTP connection pools. It uses one connection for up to 100 messages. You can still change this under `[accounts.smtp.pool]` in `config.toml`.
+- The example at the end of setup now uses `npx`, instead of a command most people had not installed.
+- The log is quieter. A background sync stopped by shutdown is no longer a warning, and Node's "SQLite is an experimental feature" notice is hidden. Other warnings still show.
+- The README has a current test count and explains why the server and config folder are named `email-mcp` while the package is `imap-wizard`.
 
 ## [0.3.6] — 2026-11-18
 
-A safety and reliability release. A full review of the app by several models found about 120 problems; this release fixes most of them. Some behavior is stricter than before; see **Changed**.
+This release is about safety and reliability. It fixes most of about 120 problems found in a full review of the app. Some things are stricter than before; those are listed first.
 
 ### Changed (stricter than before)
 
-- A one-message tool given a UID range or list (`1:*`, `1,2`) is refused instead of acting on many messages.
-- `delete_mailbox` refuses a folder that still holds mail. `send_draft` only sends messages from the Drafts folder, then moves them to Trash.
-- Local rules refuse catch-all patterns and moves into special-use folders (Trash, Junk, Drafts, Sent, Archive) or watched folders, and check labels. Old catch-all rules still load and run, with a warning.
-- Sieve: a script that includes a server-wide script, or runs `filter` with a program not listed in the new `[sieve] allowed_programs`, is refused. You cannot delete a script the active script includes, or a backup that is the only copy of a script.
-- The alert webhook can only be set in `config.toml`; `configure_alerts` no longer takes `webhook_url` or `webhook_events`.
-- The scheduler sends nothing while `read_only` is on; queued mail waits.
-- `download_attachment` and `export_email` refuse file names that start with a dot and types that run when opened (`.command`, `.terminal`, `.app`, `.scpt`, `.sh`, `.plist`).
-- If the writer lock cannot be used, the watcher, hooks and alerts pause until it works, instead of running in every window.
-- With the account set by environment variables, `[settings]` still come from `config.toml` (a line says so), and `read_only` on in either place wins. Yes/no variables are read strictly; a value like `enabled` stops the start. Two accounts with the same name stop the start.
-- An IMAP account with both `tls` and `starttls` loads with a warning and uses implicit TLS.
+- Tools meant for one message now refuse a range or list of messages, such as `1:*` or `1,2`.
+- `delete_mailbox` refuses to delete a folder that still has mail in it.
+- `send_draft` only sends messages from the Drafts folder, then moves them to Trash.
+- Local rules can no longer match every message, or move mail into Trash, Junk, Drafts, Sent, Archive or a watched folder. Labels are checked too. Existing match-everything rules still run, with a warning.
+- Server-side filter scripts (Sieve) are refused if they include a server-wide script or run a program not listed in the new `[sieve] allowed_programs` setting. You cannot delete a script that the active script uses, or a backup that is the only copy.
+- The alert webhook can only be set in `config.toml`. `configure_alerts` no longer accepts `webhook_url` or `webhook_events`.
+- Scheduled mail waits while `read_only` is on.
+- `download_attachment` and `export_email` refuse file names that start with a dot, and file types that run when opened (`.command`, `.terminal`, `.app`, `.scpt`, `.sh`, `.plist`).
+- If the app cannot make sure that only one copy is doing background work, new-mail watching, hooks and alerts pause until it can. Before, they ran in every copy.
+- If your account is set with environment variables, `[settings]` still come from `config.toml`, and a message says so. If `read_only` is on in either place, it is on.
+- Yes/no environment variables must have a valid value. Something like `enabled` stops the server from starting, and so do two accounts with the same name.
+- An IMAP account with both `tls` and `starttls` turned on uses `tls` and shows a warning.
 
 ### Added
 
-- `allow_duplicate` on `send_email`, `reply_email`, `forward_email` and `send_draft`; `occurrence` on `download_attachment` (and `--occurrence` on the CLI) for two attachments with the same name.
-- `[sieve] allowed_programs` (env `MCP_EMAIL_SIEVE_ALLOWED_PROGRAMS`) and a per-account `append_sent` setting (off by default for Gmail, which files sent mail itself).
-- Forwards carry an `X-IMAP-Wizard-Forwarded` header, and rules never forward a marked message.
+- `allow_duplicate` lets you send the same email twice on purpose. It works with `send_email`, `reply_email`, `forward_email` and `send_draft`.
+- `occurrence` picks between two attachments with the same name in `download_attachment` (`--occurrence` on the command line).
+- `[sieve] allowed_programs` (or `MCP_EMAIL_SIEVE_ALLOWED_PROGRAMS`) lists the programs filter scripts may run.
+- `append_sent` sets, for each account, whether a copy of sent mail is saved to the Sent folder. It is off by default for Gmail, which saves its own copy.
+- Forwarded mail carries an `X-IMAP-Wizard-Forwarded` header, and rules never forward a message that has it. This prevents loops.
 
 ### Fixed
 
-- **Sending:** two identical sends at once now produce one send. A send that may or may not have reached the server is reported as "unknown, check Sent first" and never retried. A refused recipient no longer makes other queued sends fail. Replies say who received them and warn when Reply-To is on another domain.
-- **Scheduler:** scheduled mail is never resent after the server may have taken it. A short outage no longer fails a job for good. Failed and unknown jobs are visible and can be cancelled. OAuth accounts work, and every scheduled send is in the audit log.
-- **Drafts, folders, expunge:** editing a draft, deleting a folder or expunging no longer loses other mail. Permanent delete on a server without UIDPLUS works, with a warning.
-- **Watcher:** an email with a bad date, a STARTTLS failure or a restart no longer stops the watcher. Mail that arrived during a gap of under an hour is caught up.
-- **Connections:** the 30-minute connection rotation waits until nothing is using the connection. The 60-second mailbox wait also covers opening the mailbox. The first cache sync fetches in chunks of 500 and resumes if cut off. Move, delete, mark and bulk actions cut off by a dropped connection say the server may have done it.
-- **OAuth:** one token refresh per account, bad answers refused, 30-second limit, rotated refresh tokens kept, and the mail sender rebuilt before its token runs out.
-- **Cache:** an account name pointed at another server drops its old cached mail. A cache from a newer build is left alone, and a broken cache file is replaced. `account delete` removes that account's cached mail.
-- **Passwords:** an account whose Keychain item or password command can't be read never logs in with the wrong text; other accounts keep working. Passwords and tokens are scrubbed from error text in more forms.
-- **CLI:** `account add` no longer overwrites a config file it cannot read, and `account edit` keeps settings it does not ask about. `keychain remove` and `migrate` do nothing when you answer No. `config.toml` is written safely, with the previous copy kept as `config.toml.bak`. `scheduler uninstall` leaves other cron lines alone. `imap-wizard read` prints no terminal control codes.
-- **HTTP mode:** repeated and simultaneous calls work, and SIGTERM exits cleanly.
-- **Attachments:** two with the same name keep their own bytes; inline and name-only PDFs are listed and forwarded; saved files are never overwritten; one failed attachment no longer hides the others. `savePath` allows files up to 50 MB. A message body that did not download is reported instead of shown as empty.
-- **Calendar:** attachments are saved only after you accept the dialog, the dialog shows the real date, and an unreadable email date no longer builds a calendar script. Calendar and Reminders lists report a refused permission instead of an empty list.
-- **Rules:** edits at the same time no longer lose each other, matching can no longer freeze the app, and removing a forward address applies at once. Scheduled emails and rules stop when their account now points at a different server or login.
+- **Sending:** two identical sends at the same moment now send one email. If it is unclear whether an email went out, the result says "unknown, check Sent first" and it is never retried. One refused recipient no longer makes other queued mail fail. Replies say who received them, and warn you when the Reply-To address is on another domain.
+- **Scheduled mail:** an email the server may already have accepted is never sent again. A short outage no longer makes a scheduled email fail for good. You can see and cancel emails that failed or have an unknown result. OAuth accounts work, and every scheduled send is recorded in the audit log.
+- **Drafts and folders:** editing a draft, deleting a folder or permanently removing mail no longer loses other messages. Permanent delete now works on servers without the UIDPLUS feature, with a warning.
+- **New-mail watching:** an email with a bad date, a failed STARTTLS connection or a restart no longer stops it. Mail that arrived during a gap of less than an hour is picked up.
+- **Connections:** the regular 30-minute reconnect waits until nothing is using the connection. The 60-second limit on waiting for a mailbox now also covers opening it. The first sync works in groups of 500 messages and resumes if interrupted. If the connection drops during a move, delete, mark or bulk action, the result says the server may already have done it.
+- **OAuth sign-in:** each account refreshes its sign-in once at a time, with a 30-second limit. Bad responses are refused, new refresh tokens are saved, and sending keeps working when a token is about to expire.
+- **Local cache:** if you point an account at a different server, its old cached mail is removed. A cache made by a newer version is left alone, and a broken cache is replaced. `account delete` also removes that account's cached mail.
+- **Passwords:** if a password cannot be read from the Keychain or a password command, that account does not try to log in with the wrong text. Other accounts keep working. Passwords and tokens are hidden in more kinds of error message.
+- **Command line:**
+  - `account add` no longer overwrites a config file it cannot read, and `account edit` keeps settings it does not ask about.
+  - `keychain remove` and `migrate` do nothing if you answer No.
+  - `config.toml` is saved safely, with the previous version kept as `config.toml.bak`.
+  - `scheduler uninstall` leaves your other cron jobs alone.
+  - `imap-wizard read` no longer prints terminal control codes found in an email.
+- **HTTP mode:** repeated and simultaneous requests work, and the server shuts down cleanly when asked to stop.
+- **Attachments:** two files with the same name each keep their own content. PDFs that are inline or identified only by file name are listed and forwarded. Saved files are never overwritten. One failed attachment no longer hides the others. `savePath` allows files up to 50 MB. If a message body did not download, you are told instead of seeing an empty message.
+- **Calendar:** attachments are only saved after you accept the dialog, and the dialog shows the real date. An email with an unreadable date no longer creates a calendar event script. If Calendar or Reminders access is refused, you are told instead of seeing an empty list.
+- **Rules:** changes made at the same time no longer overwrite each other. Matching can no longer freeze the app. Removing a forwarding address takes effect at once. Scheduled mail and rules stop if their account now points to a different server or login.
 - **Audit log:** a full or broken audit log no longer makes a finished action look like it failed.
-- `list_templates` names broken template files, and a failed batch of new mail is logged.
+- `list_templates` names template files that are broken, and problems with a batch of new mail are logged.
 
 ### Security
 
-- Windows desktop alerts no longer run PowerShell code from an email subject.
-- Tool results that contain email text are marked as untrusted, including structured results (`untrusted: true`), calendar, contacts, stats and Sieve server text. AI triage can no longer have its fence closed by a subject line.
-- `get_email_security` trusts only the top authentication header and your own server's headers. `get_verification_code` fences the link and warns when its host is not the sender's.
-- `get_email` with `markRead` is refused on a read-only server.
-- The audit log, calendar state, attachments and cache files are owner-only (0600/0700). A `config.toml` readable by others gets a warning.
-- Releases build only real version tags, outside actions are pinned to commits, and the downloaded `mcp-publisher` is checked against its sha256.
+- On Windows, an email subject can no longer run PowerShell code through a desktop alert.
+- All results that contain email text are now marked as untrusted. That includes structured results (`untrusted: true`), calendar, contacts, statistics and text from the Sieve server. An email subject can no longer break out of this marking during AI triage.
+- `get_email_security` only trusts the top authentication header and headers added by your own mail server.
+- `get_verification_code` marks links as untrusted and warns you when a link does not go to the sender's site.
+- `get_email` with `markRead` is refused in read-only mode.
+- Only your user account can read the audit log, calendar data, attachments and cache files. You get a warning if other users can read `config.toml`.
+- Releases are only built from real version tags. The outside build steps are locked to exact versions, and the downloaded publishing tool is checked before use.
 
 ### Docs
 
-- README covers the per-process send limit, the forward allowlist (read live from `config.toml`, for standing forwards only), what read-only mode covers, and Docker volumes for the state and data folders.
+- The README now covers the send limit for each running copy, the list of allowed forwarding addresses, what read-only mode covers, and which Docker folders to keep.
 
 ## [0.3.5] — 2026-11-18
 
 ### Added
 
-- **Server-side filter rules (Sieve over ManageSieve):** `sieve_status`, `sieve_list_scripts`, `sieve_get_script`, `sieve_check_script`, `sieve_put_script`, `sieve_activate_script`, `sieve_delete_script`. Previews and diffs by default (`apply: true` to save), the server's CHECKSCRIPT when offered, automatic backups before replace or delete, refusal to delete the active script, `disableAll: true` needed to turn every script off. STARTTLS or implicit TLS with full certificate checks; SASL PLAIN or OAuth. Client adapted from Mailoo by Bitfloo.
-- **Local rules** for providers without Sieve: `list_local_rules`, `add_local_rule`, `remove_local_rule`. Match on from, to, subject or header; move, label, flag, mark read, or forward. They run in the watcher while IMAP Wizard runs and are stored in `local-rules.json`.
-- Config: `[sieve] allowed_redirects` and per-account `[accounts.sieve]` (`enabled`, `host`, `port`, `tls`, `starttls`), with `MCP_EMAIL_SIEVE_*` env vars.
+- **Server-side filter rules (Sieve).** Filters run on your mail server, even when IMAP Wizard is not running.
+  - The tools are `sieve_status`, `sieve_list_scripts`, `sieve_get_script`, `sieve_check_script`, `sieve_put_script`, `sieve_activate_script` and `sieve_delete_script`.
+  - You see a preview of changes first. Set `apply: true` to save them.
+  - Scripts are checked by the server when it supports that, and backed up before they are replaced or deleted.
+  - The active script cannot be deleted. Turning every script off needs `disableAll: true`.
+  - Connections are always encrypted, with full certificate checks. You can sign in with a password or OAuth.
+  - The Sieve client is adapted from Mailoo.
+- **Local rules**, for mail providers without Sieve. Use `list_local_rules`, `add_local_rule` and `remove_local_rule`.
+  - Match on from, to, subject or another header.
+  - Move, label, flag, mark as read or forward the message.
+  - These rules only run while IMAP Wizard is running. They are stored in `local-rules.json`.
+- New settings: `[sieve] allowed_redirects`, and `[accounts.sieve]` for each account (`enabled`, `host`, `port`, `tls`, `starttls`). They can also be set with `MCP_EMAIL_SIEVE_*` environment variables.
 
 ### Security
 
-- Forwarding by any rule (Sieve `redirect`, including `:copy`; local forward) is allowed only to addresses or domains in `allowed_redirects`, which a person edits in `config.toml`. No tool writes `config.toml` (enforced by a test) and no argument bypasses the check. `notify`, `report`, `pipe`, `execute` and targets the scanner cannot read for sure are blocked the same way. Included scripts are fetched and scanned too.
-- Local forwards never send mail from the account itself or from the forward target, to prevent loops.
+- Rules can only forward mail to addresses or domains listed in `allowed_redirects`. Only a person can change that list, by editing `config.toml`. No tool can write to that file or get around the check.
+- Filter scripts are also blocked if they use `notify`, `report`, `pipe` or `execute`, or if a forwarding address cannot be read with certainty. Scripts they include are checked too.
+- To prevent loops, local rules never forward mail that came from the account itself or from the forwarding address.
 
 ## [0.3.4] — 2026-11-18
 
 ### Added
 
-- Attach local files by path: `send_email`, `reply_email`, `forward_email` and `save_draft` accept `path` next to `base64` (`reply_email` and `forward_email` take attachments for the first time). Reads are guarded: absolute paths and regular files only; hidden files and folders (`~/.ssh`, `.env`), system folders, `~/Library` and this app's own folders are refused, symlinks resolved first. Adapted from Mailoo by Bitfloo.
-- `dryRun: true` on 11 write tools (send, reply, forward, `send_draft`, move, delete, `bulk_action`, create/rename/delete mailbox, `delete_label`) validates everything and reports what would happen, without writing. Pattern from Mailoo by Bitfloo.
-- One background writer per machine: with several server processes running, only one runs the watcher, alerts and AI triage; another takes over if it dies (process gone) or hangs (no heartbeat for 120 s). Adapted from Mailoo by Bitfloo.
-- `core` toolset now includes `delete_label`, `bulk_action` and `get_email_status` (24 tools; 10 in read-only).
+- Attach files from your computer by giving their `path` in `send_email`, `reply_email`, `forward_email` and `save_draft`. Replies and forwards can now have attachments. Only full paths to regular files are allowed. Hidden files and folders (such as `~/.ssh` and `.env`), system folders, `~/Library` and this app's own folders are refused, even through a link. (Adapted from Mailoo.)
+- `dryRun: true` checks an action and tells you what would happen, without doing it. It works on 11 tools, covering sending, replying, forwarding, moving, deleting, bulk actions, folders and labels. (Idea from Mailoo.)
+- If several copies of the server are running, only one handles new-mail watching, alerts and AI triage. Another takes over if it stops, or if it hangs for 120 seconds. (Adapted from Mailoo.)
+- The `core` toolset now includes `delete_label`, `bulk_action` and `get_email_status`. That makes 24 tools, or 10 in read-only mode.
 
 ### Fixed
 
-- `get_verification_code` marks email-derived text as untrusted content.
-- The `bcc` field of `send_email` and `save_draft` was described as CC recipients.
+- `get_verification_code` marks text taken from emails as untrusted.
+- The `bcc` field of `send_email` and `save_draft` was wrongly described as CC.
 
 ### Docs
 
-- Sieve plan updated with the owner's decisions: Sieve and local rules ship together; forwarding only to a config-file allowlist that no tool can change.
+- The Sieve plan now says that Sieve and local rules ship together, and that forwarding is limited to a list no tool can change.
 
 ## [0.3.3] — 2026-11-18
 
 ### Added
 
-- `settings.toolset` (`"full"` default, `"core"`, `"minimal"`; env `MCP_EMAIL_TOOLSET`) sends the model a shorter tool list: 8 tools in minimal, 21 in core. Prompts and resources stay in every toolset. Grouping idea from Mailoo by Bitfloo.
-- `export_email` saves a message's raw source as a `.eml` file (or returns it inline up to 5 MB). Reads with `BODY.PEEK`, so it never marks mail read. Tool shape from Mailoo by Bitfloo.
-- Output schemas and structured results for `get_email`, `get_emails`, `get_thread` and `list_accounts`, so clients that generate typed tool libraries ("code mode") work better.
-- Releases publish themselves: pushing a version tag runs `.github/workflows/release.yml`, which publishes to npm (trusted publishing with provenance), the MCP Registry, a multi-arch Docker image at `ghcr.io/fe2-o3/imap-wizard`, and the GitHub release.
+- `settings.toolset` (or `MCP_EMAIL_TOOLSET`) gives your AI app a shorter list of tools: 8 with `"minimal"` or 21 with `"core"`. The default is `"full"`. Prompts and resources are always included. (Grouping idea from Mailoo.)
+- `export_email` saves an email as an `.eml` file, or returns it directly if it is 5 MB or smaller. It never marks the email as read. (Tool design from Mailoo.)
+- `get_email`, `get_emails`, `get_thread` and `list_accounts` now return structured results, which helps apps that call tools from code.
+- Pushing a version tag now publishes the release to npm, the MCP Registry, Docker (`ghcr.io/fe2-o3/imap-wizard`) and GitHub.
 
 ### Security
 
-- Email text in tool output (`get_email`, `get_emails`, `get_thread`, list and search previews) is wrapped in untrusted-content markers so a message cannot pass itself off as instructions. Structured results stay raw. Adapted from Mailoo by Bitfloo.
-- `download_attachment`'s `savePath` no longer overwrites existing files or accepts relative paths. Saved files (attachments, exports, `saveEmailAttachments`) are refused in system folders, hidden folders, the home folder root and this app's own folders, including through symlinks. Path guard adapted from Mailoo by Bitfloo.
-- `delete_mailbox` and `rename_mailbox` refuse INBOX and special-use folders (Sent, Drafts, Trash, Junk, Archive). Adapted from Mailoo by Bitfloo.
-- Tool annotations are honest: `download_attachment` and `export_email` (write local files) and `get_email` with `markRead` are no longer marked read-only. They remain available in read-only mode as before.
+- Email text in results is marked as untrusted, so a message cannot pass itself off as instructions. This covers `get_email`, `get_emails`, `get_thread`, and list and search previews. Structured results are not marked. (Adapted from Mailoo.)
+- `download_attachment` no longer overwrites files or accepts partial paths in `savePath`. Attachments and exported emails cannot be saved to system folders, hidden folders, the top of your home folder or this app's own folders, even through a link. (Adapted from Mailoo.)
+- `delete_mailbox` and `rename_mailbox` refuse to touch INBOX, Sent, Drafts, Trash, Junk and Archive. (Adapted from Mailoo.)
+- `download_attachment`, `export_email` and `get_email` with `markRead` are no longer labelled read-only, because they save files or change mail. They are still available in read-only mode, as before.
 
 ### Fixed
 
-- Waiting for a mailbox lock is bounded at 60 seconds; a stuck connection is closed and redialled instead of freezing later calls. Adapted from Mailoo by Bitfloo.
-- Read-only mode now closes IMAP connections and the cache on shutdown, like write mode.
+- A stuck connection no longer freezes later requests. After 60 seconds it is closed and reopened. (Adapted from Mailoo.)
+- Read-only mode now closes its mail connections and cache when it shuts down.
 
 ### Changed
 
-- Node.js 22.13 or newer is supported (was 24+).
-- Removed the unused GoReleaser configuration.
+- Node.js 22.13 or newer now works. Before, you needed version 24.
+- Removed an unused build configuration (GoReleaser).
 
 ### Docs
 
-- `docs/dev/sieve-plan.md`: plan for server-side filter rules (Sieve), including which providers support it.
+- Added `docs/dev/sieve-plan.md`, a plan for server-side filter rules that lists which mail providers support them.
 
 ## [0.3.2] — 2026-11-17
 
 ### Security
 
-- **Behavior change:** an account whose IMAP or SMTP has `tls = false` and `starttls = false` to a non-loopback host is now rejected when the config loads, and by `imap-wizard config validate`. The login would cross the network in clear text. To fix a config that stops loading, set `tls = true` or `starttls = true` on the named `[accounts.imap]` / `[accounts.smtp]` section. `localhost`, `127.0.0.0/8` and `::1` stay allowed. Adapted from Mailoo by Bitfloo.
-- A refused login still shows the server's own reason (for example "application-specific password required"), with any secret it quotes scrubbed.
-- Error text from IMAP and SMTP connects, sends, connection tests, the watcher and the OAuth2 token endpoint now has the account's password, OAuth2 tokens and client secret replaced with `[redacted]` before it is returned or logged. Adapted from Mailoo by Bitfloo.
+- **This may stop an existing setup from loading:** accounts that connect without encryption are now refused, because your password would be sent in clear text. If this affects you, set `tls = true` or `starttls = true` in the `[accounts.imap]` or `[accounts.smtp]` section named in the error. Connections to your own computer (`localhost`, `127.0.0.0/8`, `::1`) are still allowed. (Adapted from Mailoo.)
+- Passwords, OAuth tokens and client secrets are now replaced with `[redacted]` in error messages and logs. (Adapted from Mailoo.)
+- When a login is refused, you still see the mail server's reason, such as "application-specific password required", with any secrets hidden.
 
 ### Added
 
-- `NOTICE` file with fork and attribution details; code adapted from [Mailoo](https://github.com/Bitfloo/mailoo) by Bitfloo (LGPL-3.0-or-later) is credited there and in file headers.
-- A baseline test locks the registered tools, prompts and resources (names and schemas) in full and read-only mode, so accidental public API changes fail CI. Approach from Mailoo by Bitfloo.
+- A `NOTICE` file that credits the original project and [Mailoo](https://github.com/Bitfloo/mailoo) by Bitfloo (LGPL-3.0-or-later). Files with adapted code also carry the credit.
+- A test that catches accidental changes to the names and inputs of tools, prompts and resources. (Approach from Mailoo.)
 
 ### Fixed
 
-- Replies and forwards no longer stack prefixes: `RE:`, `re:`, `AW:`, `SV:`, `FW:` and `WG:` are recognised in any case (upstream #102).
-- Sent copies and drafts are normalised to CRLF before IMAP APPEND, so strict servers accept them (upstream #116).
+- Replies and forwards no longer pile up prefixes in the subject. `RE:`, `re:`, `AW:`, `SV:`, `FW:` and `WG:` are all recognised. (Original project's issue #102.)
+- Drafts and copies of sent mail now use standard line endings, so strict mail servers accept them. (Original project's issue #116.)
 
 ### Docs
 
-- The upstream section now shows upstream's own status for each issue as of v0.6.0, instead of implying all are still unfixed there.
+- The README now shows which issues the original project had fixed as of its v0.6.0, instead of implying all of them were still open.
 
 ## [0.3.1] — 2026-11-17
 
 ### Fixed
 
-- MCP registry name is `io.github.Fe2-O3/imap-wizard`, matching the GitHub owner's case; the registry rejects the lowercase form.
-- Dependencies updated: no known advisories in production dependencies (`pnpm audit --prod`).
-- Docker images build again (lifecycle scripts skipped during install; overrides file copied).
+- The MCP Registry name is now `io.github.Fe2-O3/imap-wizard`. The registry requires the same capital letters as the GitHub account.
+- Updated dependencies. The packages the app runs on have no known security issues, according to `pnpm audit --prod`.
+- Docker images build again.
 
 ## [0.3.0] — 2026-11-17
 
-First npm release of this fork. 0.2.x is skipped because tags v0.2.0–v0.2.3
-from the original project's history already exist in this repository.
+This is the first version of this fork on npm. There is no 0.2.x, because the original project already used the tags v0.2.0 to v0.2.3.
 
 ### Added
 
-- **Body cache for `get_email`** (opt-in, `settings.cache.read_through`, default off) — a message's body, headers and structure are immutable per (UIDVALIDITY, UID), so a repeat read costs a mailbox lock, one `UID FETCH (UID FLAGS)` and a local read; flags stay live and a moved or deleted message still reports not found. Live and cached reads build the result with the same `assembleEmail()`. Schema v2 adds the `message_body` table; bodies over 256 KB are skipped rather than truncated, and a decoder version invalidates stale rows.
-- **Offline reads** (`offline_reads`, default on when `read_through` is on) — when the server is unreachable, an already-cached message is returned with a visible warning. Only genuine connectivity errors qualify; auth failures and not-found are never served from cache.
-- **Bounded body backfill and budget** (`body_messages`, `body_max_mb`) — the newest mirrored messages are cached in the background one mailbox lock per message; cached bodies are LRU-evicted past `body_max_mb`, and the `max_size_mb` backstop evicts bodies before pruning message rows.
+- **Faster repeat reads.** `get_email` can keep a local copy of messages you have opened, so opening them again is quicker. Turn it on with `settings.cache.read_through`. Read and flagged status is always checked live, and a moved or deleted message is still reported as not found. Messages over 256 KB are not kept.
+- **Offline reading.** If the mail server cannot be reached, you can still read messages that were already saved, with a warning. This is on by default when `read_through` is on (`offline_reads`). It does not apply when a login fails or a message is not found.
+- **Background saving with a size limit.** The newest messages are saved in the background. `body_messages` sets how many, and `body_max_mb` sets how much space they can use. The messages you have not used for longest are removed first.
 
 ### Fixed
 
-- **FTS reindex on flag-only resyncs** — the `message_fts_update` trigger fired on every update, rewriting the index for subject, sender and body on each flag change; it now fires only when an indexed column's value changes (migrated automatically on first open).
-- **Mirror rows keyed by the sanitized mailbox name**, matching how reads look them up.
+- Marking a message as read or flagged no longer rebuilds its search index entry. Existing caches update themselves the first time they are opened.
+- Folder names in the cache are now saved the same way they are looked up.
 
 ### Changed
 
-- **BREAKING: renamed to `imap-wizard`.** The npm package is `imap-wizard` and the command is `imap-wizard`, replacing `email-mcp`. The `install` wizard's `npx`, `pnpm dlx` and global options no longer launch upstream's `@codefuturist/email-mcp`; smithery.yaml and server.json point at this fork too. The config, data and cache directories (`~/.config/email-mcp` and friends), the keychain entries, the `EMAIL_MCP_*` environment variables and the `email` key written into MCP client configs are unchanged, so existing setups keep working.
-- **Idle exit now defaults to off** — `settings.idle_exit` default 1800 s → 0. The client closing stdin remains the primary exit signal, so a clean Claude/OpenCode quit still ends the server immediately; the timer is now an opt-in backstop (`idle_exit = <seconds>` or `MCP_EMAIL_IDLE_EXIT`). New configs and the config template ship `idle_exit = 0`.
-- **Provider-aware outbound attachment caps** — `settings.send.max_attachment_mb` defaults to 25 MB; known provider limits can lower it, and an account-level `max_attachment_mb` can override it. The cap is checked before SMTP send, including inline and forwarded/draft attachments.
-- **Opt-in verification lookup** — `get_verification_code` is registered only when `settings.verification.enabled = true`. It scans recent mail only on request; optional magic-link lookup and clipboard writes are off unless explicitly enabled/requested. The clipboard is never read or cleared, and writes are blocked in read-only mode and limited to 10 per minute.
-- **Email terminal CLI** — list, read, search, mailboxes, flag, delete, attachment download, reply, and send commands reuse the IMAP/SMTP services and enforce read-only and attachment-size limits.
+- **Breaking change: the package and command are now called `imap-wizard`** instead of `email-mcp`. The `install` command, `smithery.yaml` and `server.json` now point to this fork. Your config, data and cache folders (such as `~/.config/email-mcp`), Keychain entries, `EMAIL_MCP_*` environment variables and the `email` entry in your apps have not changed, so existing setups keep working.
+- **The server no longer stops when idle.** The default for `settings.idle_exit` went from 30 minutes to off. The server still stops as soon as your app closes it. To bring the timer back, set `idle_exit` to a number of seconds, or use `MCP_EMAIL_IDLE_EXIT`.
+- **Attachment size limits follow your mail provider.** The default limit is 25 MB (`settings.send.max_attachment_mb`), or lower if your provider is known to allow less. You can set `max_attachment_mb` for each account. The size is checked before sending, including inline images and files in forwards and drafts.
+- **Finding sign-in codes is now opt-in.** `get_verification_code` is only available if you set `settings.verification.enabled = true`. It only looks at recent mail when asked. Finding sign-in links and copying to the clipboard are also off unless you turn them on or ask for them. The clipboard is never read or cleared. Copying is blocked in read-only mode and limited to 10 times a minute.
+- **Email from the terminal.** You can list, read, search, flag, delete, reply to and send mail, list folders and download attachments. Read-only mode and attachment limits apply here too.
 
 ## [0.1.0] — 2026-09-28
 
-First release of the hardened fork: **84 commits** past the fork point, **428 tests** green.
+This is the first release of this fork. It has 84 commits beyond the original project and 428 passing tests.
 
-### Ported from upstream v0.5.1
+### Taken from the original project's v0.5.1
 
-- **TLS servername repair for IP-literal IMAP hosts** ([upstream 70d4215](https://github.com/codefuturist/email-mcp/commit/70d4215de07920252f672923cf3cd48aad7a0189)) — imapflow sets `servername = false` for IP-literal hosts, which Node's `tls.connect()` rejects; every IMAP connection to an IP address died before authentication. All three construction sites now route through `createImapClient()`.
-- **`config validate`** ([upstream bf09dcc](https://github.com/codefuturist/email-mcp/commit/bf09dcc1f087279812fe307647bf8e52198becd8)) — syntax, schema, did-you-mean typo detection, and cross-setting consistency checks; exit 1 on errors (CI-friendly). Adapted to this fork's settings sections.
-- **Dependency set aligned with upstream v0.5.1** — imapflow 1.7 → 2.0.8, nodemailer 9 → 10, vitest 4 → 5, zod 4.4 → 4.6, `@clack/prompts` 1.7 → 1.8, MCP SDK/server/node minors, dev-tool bumps.
-- **Factory schema defaults** (same upstream commit as `config validate`) — a static object default was one shared instance across parses; mutating one parsed config poisoned later loads.
+- Mail servers given as an IP address now work. Before, every such connection failed before login. ([70d4215](https://github.com/codefuturist/email-mcp/commit/70d4215de07920252f672923cf3cd48aad7a0189))
+- `config validate` checks your config file for mistakes, suggests fixes for typos and finds settings that conflict. It exits with code 1 if there are errors. ([bf09dcc](https://github.com/codefuturist/email-mcp/commit/bf09dcc1f087279812fe307647bf8e52198becd8))
+- Loading one config can no longer change the default settings of the next one. (Same commit as `config validate`.)
+- Dependencies are updated to the same versions as the original project, including imapflow 2, nodemailer 10, vitest 5 and zod 4.6. ([bae1bb7](https://github.com/codefuturist/email-mcp/commit/bae1bb7e75b8a1e0c9ed0d13b03f24e4e30d4f1f))
 
-### Fixed — open upstream issues (all still open on the upstream tracker)
+### Fixed: issues reported to the original project
 
-| Issue(s) | Fix |
+All 17 were still open there when this version was released.
+
+| Issue | What changed |
 |---|---|
-| [#12](https://github.com/codefuturist/email-mcp/issues/12) | `download_attachment` gained `savePath` — writes to disk, returns path, size, sha256 |
-| [#20](https://github.com/codefuturist/email-mcp/issues/20) [#92](https://github.com/codefuturist/email-mcp/issues/92) | Sent mail files into Sent via IMAP APPEND after SMTP send |
-| [#45](https://github.com/codefuturist/email-mcp/issues/45) | `forward_email` honours the html flag |
-| [#52](https://github.com/codefuturist/email-mcp/issues/52) | Attachments on forward, send, and draft paths |
-| [#55](https://github.com/codefuturist/email-mcp/issues/55) | Memory leak — connection rotation (30 min) + cache eviction (5 min TTL) |
-| [#57](https://github.com/codefuturist/email-mcp/issues/57) | Error/close handlers on every ImapFlow client (no more process crash) |
-| [#58](https://github.com/codefuturist/email-mcp/issues/58) | GBNF-safe schemas — llama.cpp models no longer fail every call |
-| [#59](https://github.com/codefuturist/email-mcp/issues/59) | `list_emails` / `search_emails` order by date, not UID |
-| [#60](https://github.com/codefuturist/email-mcp/issues/60) | stdio server exits when the client closes stdin (no orphan processes) |
-| [#62](https://github.com/codefuturist/email-mcp/issues/62) | Retried sends identifiable; accidental duplicates refused |
-| [#66](https://github.com/codefuturist/email-mcp/issues/66) [#95](https://github.com/codefuturist/email-mcp/issues/95) | Multipart bodies decoded; richer text preferred over raw MIME |
-| [#71](https://github.com/codefuturist/email-mcp/issues/71) [#91](https://github.com/codefuturist/email-mcp/issues/91) | Search failures on broken IMAP4rev2 servers fail loudly |
-| [#79](https://github.com/codefuturist/email-mcp/issues/79) | `read_only` gates background services and calendar writes |
-| [#96](https://github.com/codefuturist/email-mcp/issues/96) | Draft subjects RFC 2047-encoded via MailComposer |
+| [#12](https://github.com/codefuturist/email-mcp/issues/12) | `download_attachment` can save to disk with `savePath`. It returns the path, size and checksum. |
+| [#20](https://github.com/codefuturist/email-mcp/issues/20) [#92](https://github.com/codefuturist/email-mcp/issues/92) | Sent mail is saved to the Sent folder. |
+| [#45](https://github.com/codefuturist/email-mcp/issues/45) | `forward_email` can send HTML. |
+| [#52](https://github.com/codefuturist/email-mcp/issues/52) | You can attach files when sending, and attachments are kept in forwards and drafts. |
+| [#55](https://github.com/codefuturist/email-mcp/issues/55) | Memory use no longer keeps growing. Connections are renewed every 30 minutes, and cached data expires after 5 minutes. |
+| [#57](https://github.com/codefuturist/email-mcp/issues/57) | A mail connection error no longer crashes the server. |
+| [#58](https://github.com/codefuturist/email-mcp/issues/58) | Tools work with llama.cpp. Before, every call failed. |
+| [#59](https://github.com/codefuturist/email-mcp/issues/59) | `list_emails` and `search_emails` sort by date. |
+| [#60](https://github.com/codefuturist/email-mcp/issues/60) | The server stops when your app closes it, instead of running on in the background. |
+| [#62](https://github.com/codefuturist/email-mcp/issues/62) | Accidental duplicate emails are refused, and retries can be recognised. |
+| [#66](https://github.com/codefuturist/email-mcp/issues/66) [#95](https://github.com/codefuturist/email-mcp/issues/95) | Messages with several parts show readable text instead of raw code. |
+| [#71](https://github.com/codefuturist/email-mcp/issues/71) [#91](https://github.com/codefuturist/email-mcp/issues/91) | If a mail server gives a broken answer to a search, you get an error. |
+| [#79](https://github.com/codefuturist/email-mcp/issues/79) | `read_only` also covers background work and calendar changes. |
+| [#96](https://github.com/codefuturist/email-mcp/issues/96) | Draft subjects with accents or non-English text are saved correctly. |
 
-### Fixed — local finds (no upstream issue)
+### Fixed: other problems
 
-- **UID-join argument overflow** — full-set UID fetches chunked at 400 per command; list/search/stats now work on 64,000+ message mailboxes (Hostinger 64k verified)
-- **Login-failure visibility** — IMAP rejections surface `responseText` (auth reason) instead of a bare "Command failed"
-- Output schema drift (`messageId` missing from list schema), broken-config reported as "no configuration found", IMAP STARTTLS never reaching the client, watcher skipping OAuth2 sign-in, `send_draft` dropping Bcc, same-name attachments overwriting, `reply_email` ignoring Reply-To, calendar duplicate-check/timeout/quote bugs, quota reported in wrong units, retry guard saved before send, hooks listener scoping, double reconnect emit, watcher bulk headers, named-calendar query timeout, `tcpa` account credentials
-- **Idle exit** — stdio server exits after `settings.idle_exit` seconds (default 1800, 0 disables) so hosts that never close the pipe can't pin orphans
+- Very large mailboxes work. Listing, searching and statistics were tested on one with more than 64,000 messages.
+- When a login fails, you see the mail server's reason instead of "Command failed".
+- A broken config file is reported as broken, instead of "no configuration found".
+- The STARTTLS setting now takes effect for IMAP.
+- New-mail watching signs in correctly with OAuth accounts and recognises bulk mail.
+- `send_draft` keeps Bcc recipients.
+- `reply_email` uses the sender's Reply-To address.
+- Saving two attachments with the same name no longer overwrites the first.
+- A failed send no longer blocks you from trying again.
+- Calendar fixes cover duplicate checks, timeouts and quotation marks. Listing one named calendar is faster.
+- Mailbox quota is shown in the right units.
+- List results now include `messageId` in their description, as they should.
+- A regular reconnect is now announced once instead of twice.
+- Stopping hooks no longer affects other parts of the app that listen for new mail.
+- The server stops after 30 idle minutes, in case an app never closes it. Change this with `settings.idle_exit` (in seconds; 0 turns it off).
 
 ### Security
 
-- SMTP header injection blocked (sender name via address object); constant-time token compare; OAuth watcher never uses a password as an access token; private/CGNAT IP ranges blocked in webhook dispatch (SSRF); OAuth endpoints must be HTTPS; scheduler validates emails, UUIDs, file permissions; config credentials written owner-only; webhook dispatch pinned to the validated address; HTTP token required even on loopback with bounded request bodies; draft headers sanitized; keychain invokes only `/usr/bin/security`; disclosure policy in SECURITY.md (Issues are disabled here, so bug reports go upstream)
+- A sender name can no longer add hidden headers to an email, and draft headers are cleaned.
+- Alert webhooks cannot reach private network addresses, and only connect to the address that was checked.
+- OAuth addresses must use HTTPS, and a password is never used in place of an OAuth token.
+- HTTP mode always needs an access token, even on your own computer. The token check does not leak timing information, and request size is limited.
+- Only your user account can read saved passwords in the config file.
+- Scheduled mail checks addresses, IDs and file permissions.
+- Keychain access only goes through the built-in macOS tool, `/usr/bin/security`.
+- `SECURITY.md` explains how to report a security problem.
 
 ### Added
 
-- Sent-folder filing (IMAP APPEND), attachments on send/forward/draft, `savePath` downloads, duplicate-send guard, Reply-To awareness, Bcc on draft send, quota in MB
-- `password_command` (1Password, Bitwarden, pass, shell), macOS Keychain sentinels + `keychain migrate`
-- Bulk-mail classification from RFC headers; `get_email_security` (DMARC/SPF/DKIM); offline SQLite cache with retention caps (`window_days`, `max_size_mb`); connection rotation; cheap stats via STATUS+SEARCH; `find_email_folder` priority-folder search
-- Streamable HTTP transport alongside stdio; three setup modes (TLS/STARTTLS/plain); clear setup errors; OAuth-aware watching
+- Passwords can come from the macOS Keychain or from any command, such as 1Password, Bitwarden or pass (`password_command`). `keychain migrate` moves existing passwords to the Keychain.
+- Newsletters and automated mail are recognised.
+- `get_email_security` shows whether an email passed its sender checks (DMARC, SPF and DKIM).
+- An offline cache, with limits on age (`window_days`) and size (`max_size_mb`).
+- `find_email_folder` looks in the most likely folders first, and mailbox statistics are faster.
+- The server can run over HTTP as well as being started by your app.
+- Setup supports TLS, STARTTLS and unencrypted connections, with clearer error messages.
 
 ### Changed
 
-- MCP TypeScript SDK **v2** (spec revision 2026-07-28) with structured output
-- README rewritten: client guides (Claude Desktop/Code, Cursor, VS Code, Codex, OpenCode, HTTP), version history links, comparison with upstream
-- Test suite grew to **428** tests (55 files), including stdio lifecycle (stdin close + idle exit) and the ported validator
+- Moved to version 2 of the MCP TypeScript SDK, with structured results.
+- Rewrote the README, with setup guides for Claude Desktop, Claude Code, Cursor, VS Code, Codex, OpenCode and HTTP, and a comparison with the original project.
 
 [0.3.8]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.8
 [0.3.7]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.7
