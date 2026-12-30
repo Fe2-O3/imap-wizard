@@ -97,6 +97,23 @@ describe('VerificationService', () => {
     expect(hit).toMatchObject({ kind: 'code', value: '739104' });
   });
 
+  it('does not read a code out of a link address', async () => {
+    const { service } = createService([meta()], {
+      '1': {
+        bodyHtml:
+          '<p>Your verification code is <a href="https://t.example.test/112233">739104</a>.</p>',
+      },
+    });
+    const hit = await service.findLatest({
+      accountNames: ['personal'],
+      mailbox: 'INBOX',
+      lookbackMinutes: 15,
+      maxMessages: 20,
+      includeMagicLinks: false,
+    });
+    expect(hit).toMatchObject({ kind: 'code', value: '739104' });
+  });
+
   it('does not inspect unrelated messages', async () => {
     const newsletter = meta({
       subject: 'Weekly product news',

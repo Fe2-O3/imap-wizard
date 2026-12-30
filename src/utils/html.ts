@@ -97,6 +97,10 @@ export function decodeEntities(text: string): string {
       if (!Number.isFinite(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
         return match;
       }
+      // Private-use characters mean nothing in mail, and stripHtml marks quotes with two of
+      // them. Decoding one would let a sender make the rest of a message look quoted, which
+      // format="stripped" then deletes.
+      if (code >= 0xe000 && code <= 0xf8ff) return '';
       return String.fromCodePoint(code);
     }
     return NAMED_ENTITIES[name] ?? match;
@@ -135,39 +139,318 @@ export function removeInvisiblePadding(text: string): string {
   return text.replace(INVISIBLE_PADDING, '').replace(JOINER_PADDING, '');
 }
 
+// ---------------------------------------------------------------------------
+// HTML to text
+//
+// What the text keeps (links, quotes, numbered lists, table cells, image names) follows
+// codefuturist/email-mcp 256b9d9, 70f9e85 and f43a394. The code is new: those chain regular
+// expressions, and crafted mail made them run for minutes. This reads the input once.
+// ---------------------------------------------------------------------------
+
+type HtmlToken =
+  | { text: string }
+  | { text?: undefined; tag: string; name: string; closing: boolean };
+
+/** Elements whose text is machinery, not content. Outlook mail otherwise opens with "96". */
+const MACHINERY: Record<string, RegExp> = {
+  style: /<\/style/gi,
+  script: /<\/script/gi,
+  xml: /<\/xml/gi,
+  title: /<\/title/gi,
+};
+
+/** Splits HTML into tags and text, without comments and machinery. Linear in the input. */
+function tokenize(html: string): HtmlToken[] {
+  const tokens: HtmlToken[] = [];
+  const lastClose = html.lastIndexOf('>');
+  // A ">" inside a quoted attribute value does not end the tag. Once a quote turns out never
+  // to close, the rest is read without that rule, or every later tag would search to the end.
+  let quoteAware = true;
+  const tagEnd = (from: number): number => {
+    if (quoteAware) {
+      const stop = /[>"']/g;
+      stop.lastIndex = from;
+      for (let m = stop.exec(html); m; m = stop.exec(html)) {
+        if (m[0] === '>') return m.index;
+        const closing = html.indexOf(m[0], m.index + 1);
+        if (closing === -1) break;
+        stop.lastIndex = closing + 1;
+      }
+      quoteAware = false;
+    }
+    return html.indexOf('>', from);
+  };
+
+  let pos = 0;
+  while (pos < html.length) {
+    const open = html.indexOf('<', pos);
+    if (open === -1 || open > lastClose) {
+      // Cut off inside a comment: the rest is not content.
+      const cut = html.indexOf('<!--', pos);
+      tokens.push({ text: cut === -1 ? html.slice(pos) : html.slice(pos, cut) });
+      break;
+    }
+    if (open > pos) tokens.push({ text: html.slice(pos, open) });
+
+    if (html.startsWith('<!--', open)) {
+      const end = html.indexOf('-->', open + 2);
+      if (end === -1) break;
+      pos = end + 3;
+    } else if (/[a-zA-Z/]/.test(html.charAt(open + 1))) {
+      const end = tagEnd(open + 1);
+      const tag = html.slice(open, end + 1);
+      const name = /^<\/?([a-zA-Z][^\s/>]*)/.exec(tag)?.[1]?.toLowerCase() ?? '';
+      const closing = tag.startsWith('</');
+      pos = end + 1;
+      const machinery = closing || !Object.hasOwn(MACHINERY, name) ? undefined : MACHINERY[name];
+      if (machinery) {
+        machinery.lastIndex = pos;
+        const close = machinery.exec(html);
+        const after = close ? html.indexOf('>', close.index) : -1;
+        // Never closed: a body cut to size ends like this, and the rest is its source.
+        if (after === -1) break;
+        pos = after + 1;
+      } else {
+        tokens.push({ tag, name, closing });
+      }
+    } else if (/[!?]/.test(html.charAt(open + 1))) {
+      pos = html.indexOf('>', open) + 1;
+    } else {
+      // "1 < 2" is text.
+      tokens.push({ text: '<' });
+      pos = open + 1;
+    }
+  }
+  return tokens;
+}
+
+/** One attribute of a tag, decoded and on one line, or '' when it is not there. */
+function attribute(tag: string, wanted: string): string {
+  const pattern = /([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+  pattern.lastIndex = 1;
+  pattern.exec(tag); // the tag name
+  for (let m = pattern.exec(tag); m; m = pattern.exec(tag)) {
+    if (m[1]?.toLowerCase() === wanted) {
+      return decodeEntities(m[2] ?? m[3] ?? m[4] ?? '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+  }
+  return '';
+}
+
+/** Scheme, www. and a trailing slash are display noise, not a different link. */
+function comparableUrl(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/\/$/, '');
+}
+
+function linkText(text: string, href: string): string {
+  if (!href || /^(?:#|javascript:|data:|cid:)/i.test(href)) return text;
+  if (/^mailto:/i.test(href)) {
+    const address = href.slice('mailto:'.length).trim();
+    return !text || text.toLowerCase() === address.toLowerCase() ? address : `[${text}](${href})`;
+  }
+  return !text || comparableUrl(text) === comparableUrl(href) ? href : `[${text}](${href})`;
+}
+
+/**
+ * Text for an image. One shipped with the mail is worth a mention even unnamed; a remote one
+ * without a name is nearly always a tracking pixel or a spacer.
+ */
+function imageText(tag: string): string {
+  const alt = attribute(tag, 'alt');
+  if (alt) return `[image: ${alt}]`;
+  return /^cid:/i.test(attribute(tag, 'src')) ? '[image]' : '';
+}
+
+const PARAGRAPH_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const LINE_TAGS = new Set(['div', 'tr', 'table', 'thead', 'tbody', 'tfoot']);
+const CELL_TAGS = new Set(['td', 'th']);
+
+// Quote boundaries go into the text as private-use characters; a walk over the finished lines
+// turns them into "> " prefixes.
+const QUOTE_OPEN = '\uE000';
+const QUOTE_CLOSE = '\uE001';
+const QUOTE_MARKS = /[\uE000\uE001]/g;
+/** Deeper quotes keep this many ">": crafted nesting would otherwise blow the text up. */
+const MAX_QUOTE_DEPTH = 10;
+
+/** `text` without the given characters at its end. A regex would be slow on long runs. */
+function trimEndOf(text: string, chars: string): string {
+  let end = text.length;
+  while (end > 0 && chars.includes(text.charAt(end - 1))) end -= 1;
+  return end === text.length ? text : text.slice(0, end);
+}
+
+/** Collects the text. Breaks between blocks and cells wait until there is text after them. */
+class TextBuilder {
+  private readonly parts: string[] = [];
+
+  /** Several boundaries in a row make one separator, and a line break outranks a cell. */
+  private pending: 'line' | 'cell' | undefined;
+
+  /** Whether the last part is text of the mail, rather than a break of our own. */
+  private endsInSource = false;
+
+  boundary(kind: 'line' | 'cell'): void {
+    if (this.pending !== 'line') this.pending = kind;
+  }
+
+  /** Text from the mail. White space right after a boundary only lays out the source. */
+  text(raw: string): void {
+    const text = this.pending ? raw.trimStart() : raw;
+    if (!text) return;
+    if (this.pending === 'cell') {
+      this.trimEnd(' \t\n');
+      if (this.parts.length > 0) this.parts.push(' | ');
+    } else if (this.pending === 'line') {
+      // Line breaks of the source count for nothing here; the ones we added stay.
+      if (this.endsInSource) this.parts.push(trimEndOf(this.parts.pop() ?? '', ' \t\n'));
+      this.trimEnd(' \t');
+      this.parts.push('\n');
+    }
+    this.pending = undefined;
+    this.endsInSource = true;
+    this.parts.push(text);
+  }
+
+  /** Line breaks and markers of our own. */
+  layout(text: string): void {
+    if (this.pending === 'cell' && text.trim() === '') return;
+    if (this.pending === 'line') this.parts.push('\n');
+    this.pending = undefined;
+    this.endsInSource = false;
+    this.parts.push(text);
+  }
+
+  toString(): string {
+    return this.parts.join('');
+  }
+
+  private trimEnd(chars: string): void {
+    while (this.parts.length > 0) {
+      const last = trimEndOf(this.parts.pop() as string, chars);
+      if (last) {
+        this.parts.push(last);
+        return;
+      }
+    }
+  }
+}
+
+/** Turns the quote markers into "> " line prefixes, nesting into "> > ". */
+function applyQuoteMarkers(text: string): string {
+  if (!text.includes(QUOTE_OPEN) && !text.includes(QUOTE_CLOSE)) return text;
+  let depth = 0;
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    const marked = line.includes(QUOTE_OPEN) || line.includes(QUOTE_CLOSE);
+    for (const mark of line.match(QUOTE_MARKS) ?? []) {
+      depth = mark === QUOTE_OPEN ? depth + 1 : Math.max(0, depth - 1);
+    }
+    const content = marked ? line.replace(QUOTE_MARKS, '').trim() : line;
+    if (content.trim()) out.push('> '.repeat(Math.min(depth, MAX_QUOTE_DEPTH)) + content);
+    else if (!marked) out.push(line);
+  }
+  return out.join('\n');
+}
+
+export interface StripHtmlOptions {
+  /** Keep where links lead, as `[text](address)`. On by default. */
+  links?: boolean;
+}
+
 /**
  * Convert an HTML body to readable plain text.
  *
- * Block-level elements become line breaks so paragraph structure survives;
- * everything else is dropped. Entities are decoded before padding is removed,
- * since the padding usually arrives entity-encoded — and after tags are gone,
- * so an entity-encoded angle bracket can never be mistaken for markup.
+ * Structure survives as text: links as `[text](address)`, quotes as "> ", numbered lists,
+ * table cells split by " | ", images by name. Everything else is dropped. Entities are decoded
+ * after the tags are gone, so an encoded angle bracket is never taken for markup.
  */
-export function stripHtml(html: string): string {
-  const withoutMarkup = html
-    // Elements whose text is machinery, not content. Dropping the tags alone
-    // would leave their values inline — Outlook-authored mail otherwise opens
-    // with "96" from <o:PixelsPerInch>.
-    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<xml[^>]*>[\s\S]*?<\/xml>/gi, '')
-    .replace(/<title[^>]*>[\s\S]*?<\/title>/gi, '')
-    // Conditional comments carry a whole alternate layout for Outlook.
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n\n')
-    .replace(/<\/div>/gi, '\n')
-    .replace(/<li\b[^>]*>/gi, '\n• ')
-    .replace(/<[^>]+>/g, '');
+export function stripHtml(html: string, { links = true }: StripHtmlOptions = {}): string {
+  // Marker characters in the input are impostors.
+  const tokens = tokenize(html.replace(QUOTE_MARKS, ''));
+  const clean = (raw: string): string =>
+    decodeEntities(raw)
+      .replace(INVISIBLE_PADDING, '')
+      // Layout tables emit rows of non-breaking spaces; one inside a sentence stays a space.
+      .replace(/\u00A0/g, ' ')
+      .replace(/\r\n?/g, '\n');
 
-  return (
-    removeInvisiblePadding(decodeEntities(withoutMarkup))
-      // U+00A0 is the correct decoding of &nbsp;, but layout tables emit rows
-      // of them. Treat it as ordinary whitespace here so those lines collapse;
-      // one sitting inside a sentence ("10 CHF") is left as a single space.
-      .replace(/ /g, ' ')
-      .replace(/[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim()
-  );
+  // For each token, the index of the next <a> or </a> after it: an anchor that another one
+  // interrupts was never closed, and its text is then ordinary text.
+  const nextAnchor = new Int32Array(tokens.length);
+  for (let i = tokens.length - 1, next = -1; i >= 0; i -= 1) {
+    nextAnchor[i] = next;
+    const token = tokens[i] as HtmlToken;
+    if (token.text === undefined && token.name === 'a') next = i;
+  }
+
+  const out = new TextBuilder();
+  /** Open lists: the number of the last item, or undefined for bullets. */
+  const lists: { ordered: boolean; count: number }[] = [];
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i] as HtmlToken;
+    if (token.text !== undefined) {
+      out.text(clean(token.text));
+      continue;
+    }
+    const { tag, name, closing } = token;
+    const close = nextAnchor[i] as number;
+    const closer = tokens[close];
+    if (name === 'a' && !closing && closer?.text === undefined && closer?.closing) {
+      let inner = '';
+      for (const part of tokens.slice(i + 1, close)) {
+        if (part.text !== undefined) inner += clean(part.text);
+        else if (part.name === 'img') inner += attribute(part.tag, 'alt');
+        else if (part.name === 'br' || PARAGRAPH_TAGS.has(part.name) || LINE_TAGS.has(part.name)) {
+          inner += ' ';
+        } else if (CELL_TAGS.has(part.name) || part.name === 'li') inner += ' ';
+      }
+      const text = inner.replace(/\s+/g, ' ');
+      if (links) {
+        const link = linkText(text.trim(), attribute(tag, 'href').replace(/ /g, '%20'));
+        // White space at the edges of the link still separates it from its neighbours.
+        if (text.startsWith(' ')) out.text(' ');
+        out.text(link);
+        if (text.length > 1 && text.endsWith(' ')) out.text(' ');
+        i = close;
+      }
+    } else if (name === 'img') {
+      out.text(imageText(tag));
+    } else if (name === 'br') {
+      out.layout('\n');
+    } else if (PARAGRAPH_TAGS.has(name)) {
+      out.layout('\n\n');
+    } else if (LINE_TAGS.has(name)) {
+      out.boundary('line');
+    } else if (CELL_TAGS.has(name)) {
+      out.boundary('cell');
+    } else if (name === 'hr') {
+      out.layout('\n---\n');
+    } else if (name === 'blockquote') {
+      out.layout(`\n${closing ? QUOTE_CLOSE : QUOTE_OPEN}\n`);
+    } else if (name === 'ol' || name === 'ul') {
+      if (closing) lists.pop();
+      else lists.push({ ordered: name === 'ol', count: 0 });
+      out.layout('\n');
+    } else if (name === 'li' && !closing) {
+      const list = lists.at(-1);
+      if (list) list.count += 1;
+      out.layout(list?.ordered ? `\n${list.count}. ` : '\n• ');
+    }
+  }
+
+  return applyQuoteMarkers(out.toString().replace(JOINER_PADDING, ''))
+    .split('\n')
+    .map((line) => trimEndOf(line, ' \t'))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n{2,}(?=(?:\d+\. |• ))/g, '\n') // a list reads as one block
+    .trim();
 }

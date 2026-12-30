@@ -89,7 +89,10 @@ export function applyBodyFormat(
     const derived = bodyHtml ? stripHtml(bodyHtml) : undefined;
     const useDerived =
       derived !== undefined &&
-      (bodyText === undefined || derived.length > bodyText.length * MATERIAL_RATIO);
+      (bodyText === undefined ||
+        // Judged without link addresses: tracking links alone would make any HTML look richer.
+        (derived.length > bodyText.length * MATERIAL_RATIO &&
+          stripHtml(bodyHtml ?? '', { links: false }).length > bodyText.length * MATERIAL_RATIO));
     const base = useDerived ? derived : (bodyText ?? derived ?? '(no content)');
     body = format === 'stripped' ? stripReplyChain(base) : base;
   }
