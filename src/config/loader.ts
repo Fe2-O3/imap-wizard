@@ -16,6 +16,7 @@ import {
   keychainSentinelAccount,
 } from '../security/keychain.js';
 import type { AccountConfig, AppConfig, HookRule, OAuth2Config } from '../types/index.js';
+import { ConfigMissingError, checkConfig } from './config-error.js';
 import resolvePasswordCommand from './password-command.js';
 import type { RawAccountConfig, RawAppConfig } from './schema.js';
 import { AppConfigFileSchema } from './schema.js';
@@ -501,7 +502,7 @@ export async function loadRawConfig(configPath?: string): Promise<RawAppConfig> 
   if (!fileConfig) {
     throw new Error(`No config file found at: ${filePath}`);
   }
-  return AppConfigFileSchema.parse(fileConfig);
+  return checkConfig(filePath, () => AppConfigFileSchema.parse(fileConfig));
 }
 
 /**
@@ -582,8 +583,14 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
         `Note: the account comes from the MCP_EMAIL_* environment variables; settings come from ${filePath}.`,
       );
     }
-    const validated = AppConfigFileSchema.parse(
-      merged === envConfig ? merged : withEnvSwitches(merged, filePath),
+    const validated = checkConfig(
+      merged === envConfig
+        ? 'the MCP_EMAIL_* environment variables'
+        : `the MCP_EMAIL_* environment variables and ${filePath}`,
+      () =>
+        AppConfigFileSchema.parse(
+          merged === envConfig ? merged : withEnvSwitches(merged, filePath),
+        ),
     );
     // Read-only from either place wins: it only ever takes power away.
     if (envConfig.settings.read_only) validated.settings.read_only = true;
@@ -599,19 +606,16 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
     if (loose) console.error(`Warning: ${loose}`);
     warnUnknownKeys(fileConfig, filePath);
     warnIgnoredEnvSettings(filePath);
-    const validated = AppConfigFileSchema.parse(withEnvSwitches(fileConfig, filePath));
+    const validated = checkConfig(filePath, () =>
+      AppConfigFileSchema.parse(withEnvSwitches(fileConfig, filePath)),
+    );
     assertConsistent(validated, filePath);
     const config = await normalizeConfig(validated);
     await resolveKeychainPasswords(config.accounts);
     return config;
   }
 
-  throw new Error(
-    `No configuration found.\n\n` +
-      `Set environment variables (MCP_EMAIL_ADDRESS, MCP_EMAIL_PASSWORD, etc.)\n` +
-      `or create a config file at: ${configPath ?? CONFIG_FILE}\n\n` +
-      `Run 'imap-wizard setup' for interactive configuration.`,
-  );
+  throw new ConfigMissingError(configPath ?? CONFIG_FILE);
 }
 
 /**

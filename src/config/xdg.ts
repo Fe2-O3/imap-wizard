@@ -12,24 +12,28 @@ import path from 'node:path';
 // data, and cache directories. The public command is 'imap-wizard'.
 const APP_NAME = 'email-mcp';
 
+/**
+ * An XDG base directory from the environment, or the default. The spec says a
+ * variable that is empty or not an absolute path must be ignored; taking an
+ * empty one literally put the config in "email-mcp/" under whatever folder the
+ * server happened to start in.
+ */
+export function xdgBase(value: string | undefined, ...fallback: string[]): string {
+  return value && path.isAbsolute(value) ? value : path.join(os.homedir(), ...fallback);
+}
+
 export const xdg = {
   /** Config directory: ~/.config/email-mcp/ */
-  config: path.join(process.env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config'), APP_NAME),
+  config: path.join(xdgBase(process.env.XDG_CONFIG_HOME, '.config'), APP_NAME),
 
   /** Data directory: ~/.local/share/email-mcp/ */
-  data: path.join(
-    process.env.XDG_DATA_HOME ?? path.join(os.homedir(), '.local', 'share'),
-    APP_NAME,
-  ),
+  data: path.join(xdgBase(process.env.XDG_DATA_HOME, '.local', 'share'), APP_NAME),
 
   /** State directory: ~/.local/state/email-mcp/ */
-  state: path.join(
-    process.env.XDG_STATE_HOME ?? path.join(os.homedir(), '.local', 'state'),
-    APP_NAME,
-  ),
+  state: path.join(xdgBase(process.env.XDG_STATE_HOME, '.local', 'state'), APP_NAME),
 
   /** Cache directory: ~/.cache/email-mcp/ */
-  cache: path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), '.cache'), APP_NAME),
+  cache: path.join(xdgBase(process.env.XDG_CACHE_HOME, '.cache'), APP_NAME),
 } as const;
 
 /** Full path to the config file */

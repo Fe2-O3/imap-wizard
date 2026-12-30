@@ -598,6 +598,7 @@ It refuses to listen on a non-local address without a token.
 | Problem | Likely cause | Fix |
 |---|---|---|
 | `MCP error -32001: Request timed out` | Your client stops waiting after 60 s, and a full-text search on a huge mailbox can take longer | Raise the client timeout (`180000` in OpenCode) |
+| The assistant says IMAP Wizard is not set up | No account yet, or a mistake in `config.toml`. The server starts with no mail tools so it can say so | Run the command it names (`imap-wizard account add` or `imap-wizard config validate`), then restart your AI app |
 | Setup says the config file is invalid | A TOML syntax or key error | `imap-wizard config validate` names the line and key |
 | Login fails | Wrong password, or the provider needs an app password | The error shows the server's own reason. Run `imap-wizard test` |
 | Config refused: "would be unencrypted" | `tls` and `starttls` are both off for a remote server | Turn on `tls = true` (port 993/465) or `starttls = true` (port 143/587) |

@@ -10,6 +10,9 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 ### Fixed
 
+- If no email account is set up yet, or `config.toml` has a mistake, your AI app no longer just shows "failed to connect". The server starts with no mail access and one tool that tells the assistant what is wrong and which command to run, such as `npx -y imap-wizard account add`. In a terminal it still prints the problem and stops.
+- A mistake in `config.toml` is now reported as one plain line per problem, for example `accounts.0.email: Invalid email address`. It used to print a block of JSON.
+- An empty or relative `XDG_CONFIG_HOME` (or the data, state and cache ones) is now ignored, as the XDG rules say. Before, the config was looked for in the folder the server was started from.
 - `MCP_EMAIL_READ_ONLY=true` in your AI app's settings now works when you also have a `config.toml`. It used to be ignored without a warning, so an entry you had marked read-only could still send and delete. `MCP_EMAIL_TOOLS` and `MCP_EMAIL_TOOLSET` work the same way now, so each AI app can have its own tool list. The server names any other `MCP_EMAIL_*` variable it does not use.
 
 ### Changed

@@ -57,8 +57,8 @@ export interface AppServices {
 }
 
 /** Construct the full service graph from persisted configuration. */
-export async function buildServices(): Promise<AppServices> {
-  const config = await loadConfig();
+export async function buildServices(loaded?: AppConfig): Promise<AppServices> {
+  const config = loaded ?? (await loadConfig());
 
   const oauthService = new OAuthService();
   const connections = new ConnectionManager(config.accounts, oauthService);
