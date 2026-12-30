@@ -49,6 +49,16 @@ export function originalAsText(original: Pick<Email, 'bodyText' | 'bodyHtml'>): 
   return bodyText;
 }
 
+/** Appended to the quoted text when the mail server did not hand over all of it. */
+export const QUOTE_INCOMPLETE_MARKER = '[the rest of the original could not be read]';
+
+/** What a reply quotes. A partial original says so, or the recipient takes it for all of it. */
+function textToQuote(original: Email): string {
+  const text = originalAsText(original);
+  if (!original.bodyIncomplete) return text;
+  return text ? `${text}\n${QUOTE_INCOMPLETE_MARKER}` : QUOTE_INCOMPLETE_MARKER;
+}
+
 /** Appended to the quoted text when it was cut to fit the size limit. */
 export const QUOTE_TRUNCATED_MARKER = '[quote truncated]';
 
@@ -83,7 +93,7 @@ function formatSender(addr: EmailAddress): string {
  */
 export function quoteOriginalAsText(original: Email, maxChars?: number): string {
   const attribution = `On ${oneLine(original.date)}, ${formatSender(original.from)} wrote:`;
-  const originalText = originalAsText(original);
+  const originalText = textToQuote(original);
   // Normalize every line-break variant to "\n" first — a lone CR or a
   // Unicode line separator would otherwise survive .split('\n') as part of
   // what this treats as a single "line", reaching the output unquoted.
@@ -115,7 +125,7 @@ export function quoteOriginalAsText(original: Email, maxChars?: number): string 
 export function quoteOriginalAsHtml(original: Email, maxChars?: number): string {
   const esc = (s: string) => sanitizeTemplateVariable(s, true);
   const attribution = `On ${esc(oneLine(original.date))}, ${esc(formatSender(original.from))} wrote:`;
-  const plainOriginal = originalAsText(original);
+  const plainOriginal = textToQuote(original);
   return fitQuote(
     plainOriginal,
     (text) => {

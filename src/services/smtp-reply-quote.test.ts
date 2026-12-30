@@ -23,6 +23,7 @@ const original = {
   references: ['<root@example.invalid>'],
   bodyText: 'Where are we on the launch?' as string | undefined,
   bodyHtml: undefined as string | undefined,
+  bodyIncomplete: undefined as boolean | undefined,
   attachments: [],
 };
 
@@ -57,6 +58,22 @@ describe('reply quotes the original', () => {
     );
     expect(sent().text).toContain('> Where are we on the launch?');
     expect(sent().inReplyTo).toBe('<orig-42@example.invalid>');
+  });
+
+  it.each([false, true])('marks a partly read original and warns (html: %s)', async (html) => {
+    const svc = buildService({ bodyIncomplete: true });
+    const result = await svc.replyToEmail('a', { emailId: '42', body: 'On it.', html });
+    expect(sent()[html ? 'html' : 'text']).toMatch(
+      /Where are we on the launch\?\n(> )?\[the rest of the original could not be read\]/,
+    );
+    expect(result.warnings?.join()).toMatch(/quote is incomplete/);
+  });
+
+  it('says nothing about a partly read original it does not quote', async () => {
+    const svc = buildService({ bodyIncomplete: true });
+    const result = await svc.replyToEmail('a', { emailId: '42', body: 'Hi', quoteOriginal: false });
+    expect(sent().text).toBe('Hi');
+    expect(result.warnings).toBeUndefined();
   });
 
   it('sends the bare body when quoteOriginal is false', async () => {
