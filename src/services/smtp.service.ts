@@ -15,7 +15,8 @@ import type RateLimiter from '../safety/rate-limiter.js';
 import { MAX_EMAIL_BODY_LENGTH, sanitizeTemplateVariable } from '../safety/validation.js';
 import type { AccountConfig, DryRunPlan, SendResult } from '../types/index.js';
 import { stripHtml } from '../utils/html.js';
-import { quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
+import { originalAsText, quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
+import { sanitizeInline } from '../utils/sanitize-text.js';
 import type ImapService from './imap.service.js';
 import {
   type OutgoingAttachmentInput,
@@ -35,6 +36,28 @@ function toTransportAttachment(a: ResolvedOutgoingAttachment) {
     encoding: 'base64' as const,
     contentType: a.contentType,
     ...(a.cid ? { cid: a.cid, contentDisposition: 'inline' as const } : {}),
+  };
+}
+
+/**
+ * What to report when the server took the mail for some recipients and refused others.
+ * nodemailer does not treat that as an error, and neither may this: the others have the mail,
+ * and a retry would send it to them twice. (Idea from Mailoo 1a85408.)
+ */
+function partlyRefused(
+  rejected: string[] | undefined,
+  warnings: string[] = [],
+): Pick<SendResult, 'rejected' | 'warnings'> {
+  const refused = rejected?.length
+    ? [
+        `The server refused: ${rejected.map((r) => sanitizeInline(r, 320)).join(', ')}. ` +
+          'The other recipients got this email, so send it again only to the refused ones.',
+      ]
+    : [];
+  const all = [...refused, ...warnings];
+  return {
+    ...(rejected?.length ? { rejected } : {}),
+    ...(all.length > 0 ? { warnings: all } : {}),
   };
 }
 
@@ -187,6 +210,7 @@ export default class SmtpService {
       return {
         messageId: result.messageId ?? '',
         status: 'sent' as const,
+        ...partlyRefused(result.rejected),
       };
     });
   }
@@ -260,7 +284,7 @@ export default class SmtpService {
         cc: String(mailOptions.cc ?? '')
           .split(', ')
           .filter(Boolean),
-        ...(warnings.length > 0 ? { warnings } : {}),
+        ...partlyRefused(result.rejected, warnings),
       };
     });
   }
@@ -382,6 +406,7 @@ export default class SmtpService {
         return {
           messageId: result.messageId ?? '',
           status: 'sent' as const,
+          ...partlyRefused(result.rejected),
         };
       },
     );
@@ -406,6 +431,14 @@ export default class SmtpService {
     const account = this.connections.getAccount(accountName);
     const extraAttachments = await this.resolveAttachments(account, options.attachments);
     const original = await this.imapService.getEmail(accountName, options.emailId, options.mailbox);
+
+    // Forwarding what little was read would look complete to the recipient.
+    if (original.bodyIncomplete) {
+      throw new Error(
+        `The text of email ${options.emailId} could not be read in full, so it was not forwarded. ` +
+          'Try again, or save it with export_email and attach the file.',
+      );
+    }
 
     const subject = FORWARD_PREFIX.test(original.subject)
       ? original.subject
@@ -448,8 +481,8 @@ export default class SmtpService {
         '',
       ].join('\n');
 
-      const originalBody = original.bodyText ?? original.bodyHtml ?? '';
-      fullBody = (options.body ?? '') + forwardHeader + originalBody;
+      // An HTML-only original as text: raw tags are unreadable in a plain-text mail.
+      fullBody = (options.body ?? '') + forwardHeader + originalAsText(original);
     }
 
     // Reattach the original's parts. Fetching happens before anything goes
@@ -713,11 +746,15 @@ export default class SmtpService {
     accountName: string,
     transport: Transporter,
     payload: Record<string, unknown>,
-  ): Promise<{ messageId?: string; message?: Buffer }> {
+  ): Promise<{ messageId?: string; rejected?: string[] }> {
     try {
-      return (await transport.sendMail(payload as never)) as {
+      const info = (await transport.sendMail(payload as never)) as {
         messageId?: string;
-        message?: Buffer;
+        rejected?: (string | { address: string })[];
+      };
+      return {
+        messageId: info.messageId,
+        rejected: info.rejected?.map((r) => (typeof r === 'string' ? r : r.address)),
       };
     } catch (err) {
       // A refused recipient or a server reply leaves the pool fine; closing it
@@ -768,7 +805,7 @@ export default class SmtpService {
     return {
       messageId: result.messageId ?? '',
       status: 'sent',
-      ...(warnings.length > 0 ? { warnings } : {}),
+      ...partlyRefused(result.rejected, warnings),
     };
   }
 
@@ -802,6 +839,15 @@ export default class SmtpService {
       mailbox,
     );
 
+    // The draft goes to Trash once it is sent, so a part that could not be read would be
+    // lost and the recipient would get a blank or cut mail. (Mailoo ddd1905.)
+    if (draft.bodyIncomplete) {
+      throw new Error(
+        `The text of draft ${draftId} could not be read in full, so it was not sent. ` +
+          'The draft is unchanged: try again, or send it from your mail app.',
+      );
+    }
+
     const account = this.connections.getAccount(accountName);
 
     const to = draft.to.map((a) => a.address).join(', ');
@@ -815,7 +861,17 @@ export default class SmtpService {
       String(draftId),
       draftsPath,
       this.sendLimitMb(account) * 1024 * 1024,
+      { wholeDraft: true },
     );
+    // Only an image the HTML really shows goes out tied to it. Some apps give every file a
+    // Content-ID, and a document filed that way is hidden by the recipient's app.
+    const html = draft.bodyHtml ?? '';
+    const attachments = draftAttachments.map(({ cid, ...file }) => ({
+      ...file,
+      ...(cid && [cid, encodeURIComponent(cid)].some((id) => html.includes(`cid:${id}`))
+        ? { cid }
+        : {}),
+    }));
 
     const mailOptions = {
       from: account.fullName ? { name: account.fullName, address: account.email } : account.email,
@@ -829,7 +885,7 @@ export default class SmtpService {
       ...(draft.bodyHtml
         ? { html: draft.bodyHtml, text: draft.bodyText ?? stripHtml(draft.bodyHtml) }
         : { text: draft.bodyText ?? '' }),
-      ...(draftAttachments.length > 0 ? { attachments: draftAttachments } : {}),
+      ...(attachments.length > 0 ? { attachments } : {}),
       disableFileAccess: true,
       disableUrlAccess: true,
     };

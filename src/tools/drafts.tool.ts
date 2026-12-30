@@ -14,6 +14,7 @@ import {
   dryRunFailure,
   dryRunParam,
   dryRunResult,
+  refusedForAudit,
   toOutgoingAttachments,
 } from './schema-helpers.js';
 
@@ -131,7 +132,7 @@ export default function registerDraftTools(
         }
         const result = await smtpService.sendDraft(account, id, mailbox, allowDuplicate);
 
-        await audit.log('send_draft', account, { id, mailbox }, 'ok');
+        await audit.log('send_draft', account, { id, mailbox, ...refusedForAudit(result) }, 'ok');
 
         return {
           content: [

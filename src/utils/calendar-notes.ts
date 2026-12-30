@@ -70,7 +70,7 @@ export function buildCalendarNotes(input: CalendarNotesInput): string {
   // Body excerpt
   if (input.bodyExcerpt) {
     const cleaned = input.bodyExcerpt.includes('<')
-      ? stripHtml(input.bodyExcerpt)
+      ? stripHtml(input.bodyExcerpt, { links: false })
       : input.bodyExcerpt;
     const excerpt = cleaned.slice(0, 500).trim();
     if (excerpt) sections.push(`📝 Details:\n${excerpt}${cleaned.length > 500 ? '…' : ''}`);

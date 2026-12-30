@@ -91,6 +91,20 @@ describe('saveDraft subject encoding', () => {
   });
 });
 
+describe('saveDraft recipients', () => {
+  it('keeps Bcc, which nodemailer leaves out of a built message', async () => {
+    const { service, append } = buildService();
+    await service.saveDraft('acct', {
+      to: ['bob@example.test'],
+      bcc: ['hidden@example.test'],
+      subject: 's',
+      body: 'x',
+    });
+    const raw = (append.mock.calls[0][1] as Buffer).toString('latin1');
+    expect(header(raw, 'Bcc')).toBe('Bcc: hidden@example.test');
+  });
+});
+
 describe('saveDraft attachments', () => {
   it('stores a local file by path as a real attachment part', async () => {
     const { mkdtemp, writeFile, rm } = await import('node:fs/promises');

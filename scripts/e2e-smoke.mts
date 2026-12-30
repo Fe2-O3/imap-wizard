@@ -132,7 +132,7 @@ await probe('list_emails', { account, mailbox: 'INBOX', pageSize: 2, page: 2 });
 await probe('list_emails', { account, mailbox: 'INBOX', pageSize: 2, seen: false });
 await probe('list_emails', { account, mailbox: 'INBOX', pageSize: 2, has_attachment: true });
 await probe('search_emails', { account, mailbox: 'INBOX', query: 'Rechnung', pageSize: 3 });
-await probe('search_emails', { account, mailbox: 'INBOX', query: '', pageSize: 2 });
+await probe('search_emails', { account, mailbox: 'INBOX', since: '2020-01-01', pageSize: 2 });
 
 // --- read: single message --------------------------------------------------
 await probe(

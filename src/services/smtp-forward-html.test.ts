@@ -124,3 +124,14 @@ describe('forwardEmail honours the html flag', () => {
     expect(payload.text).toContain('---------- Forwarded message ----------');
   });
 });
+
+describe('a plain-text forward of an HTML-only email', () => {
+  it('carries readable text, not tags', async () => {
+    await buildService({
+      bodyText: undefined,
+      bodyHtml: '<p>the <strong>real</strong> <a href="https://e.invalid/x">content</a></p>',
+    } as never).forwardEmail('work', { emailId: '1', to: ['carol@example.invalid'] });
+    expect(lastPayload().text).toContain('the real [content](https://e.invalid/x)');
+    expect(lastPayload().text).not.toMatch(/<p>|<strong>/);
+  });
+});

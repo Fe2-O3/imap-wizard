@@ -11,6 +11,7 @@ import audit from '../safety/audit.js';
 import type ImapService from '../services/imap.service.js';
 import type SmtpService from '../services/smtp.service.js';
 import type TemplateService from '../services/template.service.js';
+import { refusedForAudit, warningLines } from './schema-helpers.js';
 
 export function registerTemplateReadTools(
   server: McpServer,
@@ -172,6 +173,7 @@ export function registerTemplateWriteTools(
             template,
             action: 'send',
             to,
+            ...refusedForAudit(sendResult),
           },
           'ok',
         );
@@ -180,7 +182,7 @@ export function registerTemplateWriteTools(
           content: [
             {
               type: 'text' as const,
-              text: `✅ Email sent from template "${template}" (Message-ID: ${sendResult.messageId})`,
+              text: `✅ Email sent from template "${template}" (Message-ID: ${sendResult.messageId})${warningLines(sendResult)}`,
             },
           ],
         };

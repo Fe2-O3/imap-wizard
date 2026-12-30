@@ -40,7 +40,7 @@ function oneLine(value: string): string {
  * The text to quote: the plain part, unless it is a stub ("requires an
  * HTML-capable reader") beside real HTML, in which case the HTML as text.
  */
-function originalAsText(original: Email): string {
+export function originalAsText(original: Pick<Email, 'bodyText' | 'bodyHtml'>): string {
   const { bodyText, bodyHtml } = original;
   if (bodyText === undefined) return bodyHtml ? stripHtml(bodyHtml) : '';
   if (bodyHtml && isStubPlain(Buffer.byteLength(bodyText), Buffer.byteLength(bodyHtml))) {

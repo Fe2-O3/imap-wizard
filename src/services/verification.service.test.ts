@@ -33,6 +33,22 @@ function createService(
 }
 
 describe('VerificationService', () => {
+  it.each([
+    '<p>Your verification code:</p><blockquote>482913</blockquote>',
+    `<p>Your verification code:</p><table><tr>${[...'482913'].map((d) => `<td>${d}</td>`).join('')}</tr></table>`,
+  ])('finds the code in %s', async (bodyHtml) => {
+    const { service } = createService([meta()], { '1': { bodyHtml } });
+    await expect(
+      service.findLatest({
+        accountNames: ['personal'],
+        mailbox: 'INBOX',
+        lookbackMinutes: 15,
+        maxMessages: 20,
+        includeMagicLinks: false,
+      }),
+    ).resolves.toMatchObject({ kind: 'code', value: '482913' });
+  });
+
   it('returns the newest contextualized one-time code', async () => {
     const older = meta({
       id: 'older',
@@ -94,6 +110,23 @@ describe('VerificationService', () => {
       includeMagicLinks: false,
     });
 
+    expect(hit).toMatchObject({ kind: 'code', value: '739104' });
+  });
+
+  it('does not read a code out of a link address', async () => {
+    const { service } = createService([meta()], {
+      '1': {
+        bodyHtml:
+          '<p>Your verification code is <a href="https://t.example.test/112233">739104</a>.</p>',
+      },
+    });
+    const hit = await service.findLatest({
+      accountNames: ['personal'],
+      mailbox: 'INBOX',
+      lookbackMinutes: 15,
+      maxMessages: 20,
+      includeMagicLinks: false,
+    });
     expect(hit).toMatchObject({ kind: 'code', value: '739104' });
   });
 
