@@ -8,6 +8,8 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ## [Unreleased]
 
+## [0.3.8] — 2026-12-30
+
 ### Added
 
 - Replies now quote the original message below your text, like a normal mail app (turn off with `quoteOriginal=false`). An HTML original is quoted as plain escaped text, never as live markup. A very long original is cut so the reply stays within the body size limit.
@@ -16,12 +18,14 @@ All notable changes to **this fork** ([Fe2-O3/imap-wizard](https://github.com/Fe
 
 ### Fixed
 
-- Reading a message now shows every text part, so a note split around an inline image is no longer cut after the first piece.
+- Reading a message now shows every text part, so a note split around an inline image is no longer cut after the first piece. At most 20 parts and about 5 MB of each kind (plain or HTML) are read; past that the body is marked incomplete.
+- Text inside an attached email (a forward sent as an attachment, or the original inside a bounce) is no longer taken as the body of the message itself.
 - Mail headers with non-English text (for example a header rule on an accented value, or the headers `get_email` shows) are now decoded instead of showing `=?UTF-8?...?=`. Calendar invites saved in a non-UTF-8 charset (such as Latin-1) now read correctly.
-- Opening a long thread no longer sends several searches and downloads per message. A 30-message thread on a slow link opens about four times faster.
+- Opening a long thread no longer sends several searches and downloads per message. A 30-message thread on a slow link opens about four times faster. If the connection drops partway, the call now fails instead of returning part of the thread.
 
 ### Changed
 
+- README: the test count is current.
 - HTML mail (send, reply, send draft) now also carries a plain-text version, so text-only readers and spam filters see readable content.
 - Listing and searching a large mailbox is much faster. Message dates and attachment flags never change, so they are now asked for once per connection and remembered, instead of being fetched for every matching message on every page.
 
@@ -269,6 +273,7 @@ First release of the hardened fork: **84 commits** past the fork point, **428 te
 - README rewritten: client guides (Claude Desktop/Code, Cursor, VS Code, Codex, OpenCode, HTTP), version history links, comparison with upstream
 - Test suite grew to **428** tests (55 files), including stdio lifecycle (stdin close + idle exit) and the ported validator
 
+[0.3.8]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.8
 [0.3.7]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.7
 [0.3.6]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.6
 [0.3.5]: https://github.com/Fe2-O3/imap-wizard/releases/tag/v0.3.5
