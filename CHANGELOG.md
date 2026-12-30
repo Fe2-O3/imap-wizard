@@ -20,6 +20,8 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 - `save_draft` works on a mailbox that has no Drafts folder yet, such as a new or self-hosted account. It makes the folder and tells you, as a mail app would. Before, it failed with the server's "no such folder" reply. It also finds a folder named Drafts that the server has not marked as the drafts folder.
 
+- Emails that arrived in the same second are now listed newest first, like the rest of the list. They used to come out oldest first inside each page. An email whose sender's clock was wrong no longer jumps out of place either.
+
 ### Changed
 
 - Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 20,000. Set `format="full"` for the original.
