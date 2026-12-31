@@ -16,6 +16,7 @@ import {
   keychainSentinelAccount,
 } from '../security/keychain.js';
 import type { AccountConfig, AppConfig, HookRule, OAuth2Config } from '../types/index.js';
+import { ConfigMissingError, checkConfig } from './config-error.js';
 import resolvePasswordCommand from './password-command.js';
 import type { RawAccountConfig, RawAppConfig } from './schema.js';
 import { AppConfigFileSchema } from './schema.js';
@@ -501,7 +502,42 @@ export async function loadRawConfig(configPath?: string): Promise<RawAppConfig> 
   if (!fileConfig) {
     throw new Error(`No config file found at: ${filePath}`);
   }
-  return AppConfigFileSchema.parse(fileConfig);
+  return checkConfig(filePath, () => AppConfigFileSchema.parse(fileConfig));
+}
+
+/**
+ * MCP_EMAIL_READ_ONLY set in an MCP client entry beside a config.toml.
+ *
+ * People put it in the "env" block of one AI app to make that app read-only.
+ * Ignoring it without a word left a server its owner believed was read-only
+ * with every write tool on. It can only turn read-only on, never off, so it
+ * can never give an install more than its config file allows.
+ */
+function withEnvSwitches(raw: RawAppConfig, filePath: string): RawAppConfig {
+  const settings: Record<string, unknown> = isPlainObject(raw.settings) ? { ...raw.settings } : {};
+  if (!envBool('MCP_EMAIL_READ_ONLY', false) || settings.read_only === true) return raw;
+  settings.read_only = true;
+  console.error(
+    `Note: MCP_EMAIL_READ_ONLY turns read-only mode on (set in the environment, over ${filePath}).`,
+  );
+  return { ...raw, settings } as RawAppConfig;
+}
+
+/**
+ * With a config file in charge, every other MCP_EMAIL_* variable is ignored,
+ * as it always was: the file decides, so a leftover variable can never widen
+ * or change what an install does. Say so once, by name, so a setting someone
+ * believes is active is not silently dropped. Values are never printed.
+ */
+function warnIgnoredEnvSettings(filePath: string): void {
+  const ignored = Object.keys(process.env)
+    .filter((key) => key.startsWith('MCP_EMAIL_') && key !== 'MCP_EMAIL_READ_ONLY')
+    .sort();
+  if (ignored.length === 0) return;
+  console.error(
+    `Warning: ${ignored.join(', ')} ${ignored.length === 1 ? 'is' : 'are'} set but not used, because ${filePath} is in charge. ` +
+      'Set MCP_EMAIL_ADDRESS, MCP_EMAIL_IMAP_HOST, MCP_EMAIL_SMTP_HOST and a password variable to run from the environment, or put the setting in the file.',
+  );
 }
 
 /**
@@ -528,7 +564,12 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
         `Note: the account comes from the MCP_EMAIL_* environment variables; settings come from ${filePath}.`,
       );
     }
-    const validated = AppConfigFileSchema.parse(merged);
+    const validated = checkConfig(
+      merged === envConfig
+        ? 'the MCP_EMAIL_* environment variables'
+        : `the MCP_EMAIL_* environment variables and ${filePath}`,
+      () => AppConfigFileSchema.parse(merged),
+    );
     // Read-only from either place wins: it only ever takes power away.
     if (envConfig.settings.read_only) validated.settings.read_only = true;
     const config = await normalizeConfig(validated);
@@ -542,19 +583,17 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
     const loose = await warnOnLooseConfigPermissions(filePath);
     if (loose) console.error(`Warning: ${loose}`);
     warnUnknownKeys(fileConfig, filePath);
-    const validated = AppConfigFileSchema.parse(fileConfig);
+    warnIgnoredEnvSettings(filePath);
+    const validated = checkConfig(filePath, () =>
+      AppConfigFileSchema.parse(withEnvSwitches(fileConfig, filePath)),
+    );
     assertConsistent(validated, filePath);
     const config = await normalizeConfig(validated);
     await resolveKeychainPasswords(config.accounts);
     return config;
   }
 
-  throw new Error(
-    `No configuration found.\n\n` +
-      `Set environment variables (MCP_EMAIL_ADDRESS, MCP_EMAIL_PASSWORD, etc.)\n` +
-      `or create a config file at: ${configPath ?? CONFIG_FILE}\n\n` +
-      `Run 'imap-wizard setup' for interactive configuration.`,
-  );
+  throw new ConfigMissingError(configPath ?? CONFIG_FILE);
 }
 
 /**
@@ -736,7 +775,7 @@ rate_limit = 10  # max emails per minute per account
 idle_exit = 0  # seconds without MCP requests before the stdio server exits (0 = never)
 read_only = false  # set to true to disable all write operations
 toolset = "full"  # "full" (all tools), "core" (everyday mail work) or "minimal" (triage and read)
-# tools = ["read", "send", "organize"]  # pick tool groups instead; run 'imap-wizard tools'
+# tools = ["drafts", "send", "tidy"]  # pick tool groups instead; run 'imap-wizard tools'
 
 [settings.send]
 max_attachment_mb = 25  # base64-encoded attachment total per message, MB

@@ -64,10 +64,43 @@ export function toolGroupOptions(): { value: ToolGroup; label: string; hint: str
   });
 }
 
+/**
+ * Setup asks about sending on its own, before the boxes. It is the one choice
+ * people notice later: with it off, "send this" ends in a draft. Nobody should
+ * find that out afterwards, so the answer is theirs to give, with both
+ * outcomes spelled out.
+ */
+export const SEND_QUESTION = 'May your AI send email as you?';
+export const SEND_ANSWERS = [
+  {
+    value: false,
+    label: 'No, drafts only',
+    hint: 'it writes drafts in the right thread and you press send. Asking it to send will not work',
+  },
+  {
+    value: true,
+    label: 'Yes, it may send',
+    hint: 'it can send, reply, forward and schedule on its own. An email it reads could trick it into sending',
+  },
+] as const;
+
+/** The boxes that start ticked in setup, given the answer to the sending question. */
+export function startingTicks(maySend: boolean): ToolGroup[] {
+  return normalizeToolGroups([...DEFAULT_TOOL_GROUPS, ...(maySend ? (['send'] as const) : [])]);
+}
+
+/** What a saved choice means for sending, in one plain line. */
+export function sendingNote(groups: readonly ToolGroup[]): string {
+  if (groups.includes('send')) return 'Sending is on: your AI can send, reply and forward as you.';
+  return groups.includes('drafts')
+    ? 'Sending is off: your AI saves drafts and you press send. To let it send, run: imap-wizard tools'
+    : 'Sending and drafts are off: your AI can read mail but not write any. To change that, run: imap-wizard tools';
+}
+
 /** The words shown above the boxes, in setup and in `imap-wizard tools`. */
 export const TOOL_PICK_MESSAGE =
-  'What may your AI do? Ticked boxes are on. Space ticks, enter saves.\n' +
-  'Safe choices start ticked. Change this any time with: imap-wizard tools';
+  'What else may your AI do? Ticked boxes are on. Space ticks, enter saves.\n' +
+  'Your answer about sending is already ticked or unticked. Change any of this later with: imap-wizard tools';
 
 /** The same question in `imap-wizard tools`, where the ticks are today's choice. */
 export const TOOL_CHANGE_MESSAGE =
@@ -122,6 +155,7 @@ export async function afterToolChoice(
       'Sign-in code catcher is on. Your AI can read login codes from your mail. Turn it off with: imap-wizard tools',
     );
   }
+  log.info(sendingNote(groups));
   log.info(`${countTools(groups)} tools on. Change this any time with: imap-wizard tools`);
 }
 

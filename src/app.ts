@@ -33,6 +33,7 @@ import SieveService from './services/sieve.service.js';
 import SmtpService from './services/smtp.service.js';
 import TemplateService from './services/template.service.js';
 import WatcherService from './services/watcher.service.js';
+import { acceptIdAliases } from './tools/id-aliases.js';
 import registerAllTools from './tools/register.js';
 import type { AppConfig } from './types/index.js';
 
@@ -57,8 +58,8 @@ export interface AppServices {
 }
 
 /** Construct the full service graph from persisted configuration. */
-export async function buildServices(): Promise<AppServices> {
-  const config = await loadConfig();
+export async function buildServices(loaded?: AppConfig): Promise<AppServices> {
+  const config = loaded ?? (await loadConfig());
 
   const oauthService = new OAuthService();
   const connections = new ConnectionManager(config.accounts, oauthService);
@@ -180,7 +181,8 @@ export function buildServer(services: AppServices): McpServer {
   const server = createServer();
 
   registerAllTools(
-    server,
+    // Every tool takes emailId, id or email_id for the email it acts on.
+    acceptIdAliases(server),
     services.connections,
     services.imapService,
     services.smtpService,
@@ -279,6 +281,16 @@ export function startBackgroundServices(
       // stopped flag at each resume point, or it outlives its own teardown
       // and keeps the event loop alive forever.
       if (stopped) return;
+      const { tools, toolset, readOnly } = services.config.settings;
+      if (!tools && toolset === 'full' && !readOnly) {
+        // An offer, never a switch: an update does not take tools away.
+        await mcpLog(
+          'info',
+          'server',
+          "Every tool is on (61, about 18,000 tokens of your AI app's memory). " +
+            "To pick a shorter list, such as no sending or deleting, run 'imap-wizard tools'. Nothing changes unless you do.",
+        );
+      }
       await mcpLog(
         'info',
         'server',
