@@ -940,8 +940,8 @@
               "type": "string"
             },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -956,9 +956,15 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Truncate body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
+              "type": "integer"
+            },
+            "offset": {
+              "description": "Skip this many characters of the body. Use the value from the hint of a cut body to read on.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -1295,7 +1301,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Truncate each email body at this many characters.",
+              "description": "Return at most this many characters of each body (default 20000).",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -1525,9 +1531,13 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -1537,13 +1547,13 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Truncate each message body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -1552,7 +1562,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -3668,8 +3678,8 @@
               "type": "string"
             },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -3684,9 +3694,15 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Truncate body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
+              "type": "integer"
+            },
+            "offset": {
+              "description": "Skip this many characters of the body. Use the value from the hint of a cut body to read on.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -4023,7 +4039,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Truncate each email body at this many characters.",
+              "description": "Return at most this many characters of each body (default 20000).",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -4253,9 +4269,13 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -4265,13 +4285,13 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Truncate each message body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -4280,7 +4300,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -5859,8 +5879,8 @@
               "type": "string"
             },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -5875,9 +5895,15 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Truncate body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
+              "type": "integer"
+            },
+            "offset": {
+              "description": "Skip this many characters of the body. Use the value from the hint of a cut body to read on.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -6164,7 +6190,7 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Truncate each email body at this many characters.",
+              "description": "Return at most this many characters of each body (default 20000).",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
@@ -6386,9 +6412,13 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -6398,13 +6428,13 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Truncate each message body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -6413,7 +6443,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -7916,8 +7946,8 @@
               "type": "string"
             },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -7932,9 +7962,15 @@
               "type": "boolean"
             },
             "maxLength": {
-              "description": "Truncate body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of the body (default 100000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
+              "type": "integer"
+            },
+            "offset": {
+              "description": "Skip this many characters of the body. Use the value from the hint of a cut body to read on.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -8119,9 +8155,13 @@
               "description": "Account name from list_accounts",
               "type": "string"
             },
+            "emailId": {
+              "description": "Email ID of any message in the thread, from list_emails or search_emails",
+              "type": "string"
+            },
             "format": {
-              "default": "full",
-              "description": "Body format: full=raw (default), text=plain text (strips HTML), stripped=plain text without quoted replies or signatures",
+              "default": "text",
+              "description": "Body format: text=plain text, HTML converted (default), stripped=plain text without quoted replies or signatures, full=the original (raw HTML when there is no plain-text part)",
               "enum": ["full", "text", "stripped"],
               "type": "string"
             },
@@ -8131,13 +8171,13 @@
               "type": "string"
             },
             "maxLength": {
-              "description": "Truncate each message body at this many characters. A hint shows how many characters remain.",
+              "description": "Return at most this many characters of each message body (default 20000). A hint shows how many characters remain.",
               "maximum": 9007199254740991,
               "minimum": 100,
               "type": "integer"
             },
             "message_id": {
-              "description": "Message-ID header value (from get_email)",
+              "description": "Message-ID header value (from get_email), instead of emailId. Give one of the two.",
               "type": "string"
             },
             "newestFirst": {
@@ -8146,7 +8186,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "message_id"],
+          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",

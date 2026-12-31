@@ -44,7 +44,7 @@ import {
   makeKeychainSentinel,
 } from '../security/keychain.js';
 
-import { DEFAULT_TOOL_GROUPS, normalizeToolGroups } from '../tools/toolsets.js';
+import { normalizeToolGroups } from '../tools/toolsets.js';
 import type { AccountConfig, ToolGroup } from '../types/index.js';
 import ensureInteractive from './guard.js';
 import { buildServerEntry, runInstall } from './install-commands.js';
@@ -52,6 +52,9 @@ import { detectProvider } from './providers.js';
 import {
   APPROVAL_MESSAGE,
   afterToolChoice,
+  SEND_ANSWERS,
+  SEND_QUESTION,
+  startingTicks,
   TOOL_PICK_MESSAGE,
   toolGroupOptions,
 } from './tools-commands.js';
@@ -616,10 +619,20 @@ async function addAccount(): Promise<void> {
   let toolGroups: ToolGroup[] | undefined;
   let requireApproval = false;
   if (!existingConfig) {
+    // Sending first, as its own question: nothing about it is decided for them.
+    const maySend = await select<boolean>({
+      message: SEND_QUESTION,
+      options: SEND_ANSWERS.map((answer) => ({ ...answer })),
+      initialValue: false,
+    });
+    if (isCancel(maySend)) {
+      cancel('Setup cancelled. Nothing was saved.');
+      return;
+    }
     const picked = await multiselect<ToolGroup>({
       message: TOOL_PICK_MESSAGE,
       options: toolGroupOptions(),
-      initialValues: [...DEFAULT_TOOL_GROUPS],
+      initialValues: startingTicks(maySend),
       required: false,
     });
     if (isCancel(picked)) {

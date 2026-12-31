@@ -80,9 +80,12 @@ export default function registerDraftTools(
             {
               type: 'text' as const,
               text:
-                result.id !== undefined
+                (result.id !== undefined
                   ? `📝 Draft saved (ID: ${result.id}, folder: ${result.mailbox}).`
-                  : `📝 Draft saved in folder ${result.mailbox}. The server did not report its ID; find it with list_emails on ${result.mailbox}.`,
+                  : `📝 Draft saved in folder ${result.mailbox}. The server did not report its ID; find it with list_emails on ${result.mailbox}.`) +
+                (result.created
+                  ? ` The account had no Drafts folder, so "${result.mailbox}" was created.`
+                  : ''),
             },
           ],
         };

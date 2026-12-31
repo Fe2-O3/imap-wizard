@@ -146,3 +146,27 @@ describe('tools command helpers', () => {
     await expect(fs.readdir(dir)).rejects.toThrow();
   });
 });
+
+describe('the sending question in setup', () => {
+  it('offers both answers, each saying what happens', async () => {
+    const { SEND_ANSWERS } = await import('./tools-commands.js');
+    expect(SEND_ANSWERS.map((answer) => answer.value)).toEqual([false, true]);
+    expect(SEND_ANSWERS[0].hint).toContain('you press send');
+    expect(SEND_ANSWERS[1].hint).toContain('on its own');
+  });
+
+  it('ticks sending only for a yes, and keeps the other starting boxes either way', async () => {
+    const { startingTicks } = await import('./tools-commands.js');
+    expect(startingTicks(false)).toEqual(['read', 'drafts', 'tidy', 'calendar']);
+    expect(startingTicks(true)).toEqual(['read', 'drafts', 'send', 'tidy', 'calendar']);
+  });
+
+  it('says plainly what the saved choice means for sending', async () => {
+    const { sendingNote } = await import('./tools-commands.js');
+    expect(sendingNote(['read', 'drafts', 'send'])).toContain('Sending is on');
+    expect(sendingNote(['read', 'drafts'])).toMatch(
+      /Sending is off.*you press send.*imap-wizard tools/,
+    );
+    expect(sendingNote(['read'])).toContain('not write any');
+  });
+});

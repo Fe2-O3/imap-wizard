@@ -16,6 +16,7 @@ import {
   keychainSentinelAccount,
 } from '../security/keychain.js';
 import type { AccountConfig, AppConfig, HookRule, OAuth2Config } from '../types/index.js';
+import { ConfigMissingError, checkConfig } from './config-error.js';
 import resolvePasswordCommand from './password-command.js';
 import type { RawAccountConfig, RawAppConfig } from './schema.js';
 import { AppConfigFileSchema } from './schema.js';
@@ -503,7 +504,50 @@ export async function loadRawConfig(configPath?: string): Promise<RawAppConfig> 
   if (!fileConfig) {
     throw new Error(`No config file found at: ${filePath}`);
   }
-  return AppConfigFileSchema.parse(fileConfig);
+  return checkConfig(filePath, () => AppConfigFileSchema.parse(fileConfig));
+}
+
+/**
+ * The switches that also work from an MCP client entry beside a config.toml.
+ *
+ * People put them in the "env" block of one AI app to make that app read-only,
+ * or to approve what it sends. Ignoring one without a word left a server its
+ * owner believed was read-only with every write tool on. They can only turn a
+ * limit on, never off, so they never give an install more than its file allows.
+ */
+const ENV_SWITCHES = [
+  { name: 'MCP_EMAIL_READ_ONLY', key: 'read_only', what: 'read-only mode' },
+  { name: 'MCP_EMAIL_REQUIRE_APPROVAL', key: 'require_approval', what: 'the approval step' },
+] as const;
+
+function withEnvSwitches(raw: RawAppConfig, filePath: string): RawAppConfig {
+  const settings: Record<string, unknown> = isPlainObject(raw.settings) ? { ...raw.settings } : {};
+  const turnedOn = ENV_SWITCHES.filter(
+    ({ name, key }) => envBool(name, false) && settings[key] !== true,
+  );
+  if (turnedOn.length === 0) return raw;
+  for (const { name, key, what } of turnedOn) {
+    settings[key] = true;
+    console.error(`Note: ${name} turns ${what} on (set in the environment, over ${filePath}).`);
+  }
+  return { ...raw, settings } as RawAppConfig;
+}
+
+/**
+ * With a config file in charge, every other MCP_EMAIL_* variable is ignored,
+ * as it always was: the file decides, so a leftover variable can never widen
+ * or change what an install does. Say so once, by name, so a setting someone
+ * believes is active is not silently dropped. Values are never printed.
+ */
+function warnIgnoredEnvSettings(filePath: string): void {
+  const ignored = Object.keys(process.env)
+    .filter((key) => key.startsWith('MCP_EMAIL_') && !ENV_SWITCHES.some((s) => s.name === key))
+    .sort();
+  if (ignored.length === 0) return;
+  console.error(
+    `Warning: ${ignored.join(', ')} ${ignored.length === 1 ? 'is' : 'are'} set but not used, because ${filePath} is in charge. ` +
+      'Set MCP_EMAIL_ADDRESS, MCP_EMAIL_IMAP_HOST, MCP_EMAIL_SMTP_HOST and a password variable to run from the environment, or put the setting in the file.',
+  );
 }
 
 /**
@@ -530,7 +574,12 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
         `Note: the account comes from the MCP_EMAIL_* environment variables; settings come from ${filePath}.`,
       );
     }
-    const validated = AppConfigFileSchema.parse(merged);
+    const validated = checkConfig(
+      merged === envConfig
+        ? 'the MCP_EMAIL_* environment variables'
+        : `the MCP_EMAIL_* environment variables and ${filePath}`,
+      () => AppConfigFileSchema.parse(merged),
+    );
     // Read-only and the approval step win from either place: they only ever take power away.
     if (envConfig.settings.read_only) validated.settings.read_only = true;
     if (envConfig.settings.require_approval) validated.settings.require_approval = true;
@@ -545,19 +594,17 @@ export async function loadConfig(configPath?: string): Promise<AppConfig> {
     const loose = await warnOnLooseConfigPermissions(filePath);
     if (loose) console.error(`Warning: ${loose}`);
     warnUnknownKeys(fileConfig, filePath);
-    const validated = AppConfigFileSchema.parse(fileConfig);
+    warnIgnoredEnvSettings(filePath);
+    const validated = checkConfig(filePath, () =>
+      AppConfigFileSchema.parse(withEnvSwitches(fileConfig, filePath)),
+    );
     assertConsistent(validated, filePath);
     const config = await normalizeConfig(validated);
     await resolveKeychainPasswords(config.accounts);
     return config;
   }
 
-  throw new Error(
-    `No configuration found.\n\n` +
-      `Set environment variables (MCP_EMAIL_ADDRESS, MCP_EMAIL_PASSWORD, etc.)\n` +
-      `or create a config file at: ${configPath ?? CONFIG_FILE}\n\n` +
-      `Run 'imap-wizard setup' for interactive configuration.`,
-  );
+  throw new ConfigMissingError(configPath ?? CONFIG_FILE);
 }
 
 /**
@@ -740,7 +787,7 @@ idle_exit = 0  # seconds without MCP requests before the stdio server exits (0 =
 read_only = false  # set to true to disable all write operations
 require_approval = false  # true: you approve each send, permanent delete and new forwarding rule
 toolset = "full"  # "full" (all tools), "core" (everyday mail work) or "minimal" (triage and read)
-# tools = ["read", "send", "organize"]  # pick tool groups instead; run 'imap-wizard tools'
+# tools = ["drafts", "send", "tidy"]  # pick tool groups instead; run 'imap-wizard tools'
 
 [settings.send]
 max_attachment_mb = 25  # base64-encoded attachment total per message, MB

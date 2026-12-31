@@ -111,7 +111,7 @@ function captureRegisteredTools(): CapturedTool[] {
 }
 
 /** Params a stringifying client is known to mangle. */
-const NUMERIC_PARAMS = ['page', 'pageSize', 'limit', 'offset', 'maxResults'];
+const NUMERIC_PARAMS = ['page', 'pageSize', 'limit', 'offset', 'maxResults', 'maxLength'];
 
 describe('paginated tool params tolerate stringified numbers', () => {
   const tools = captureRegisteredTools();
@@ -130,7 +130,9 @@ describe('paginated tool params tolerate stringified numbers', () => {
       for (const key of NUMERIC_PARAMS) {
         const field = schema.shape[key];
         if (field) {
-          const result = z.object({ [key]: field }).safeParse({ [key]: '2' });
+          // maxLength has a floor of 100, so "2" would be refused for its size, not its type.
+          const probe = key === 'maxLength' ? '200' : '2';
+          const result = z.object({ [key]: field }).safeParse({ [key]: probe });
           if (!result.success) rejected.push(`${name}.${key}`);
         }
       }

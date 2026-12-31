@@ -221,7 +221,9 @@ post exploits in public.
 
 ### Choosing tools
 
-Setup shows one screen of tick boxes, sorted by risk. Every feature is on the
+Setup first asks one plain question: may your AI send email as you? Say no
+and it writes drafts for you to send. Say yes and it can send on its own. Then
+it shows one screen of tick boxes, sorted by risk, with your answer filled in. Every feature is on the
 list, even the rare or risky ones, so you can see what exists. Safe ones start
 ticked. Press enter to keep them, or tick and untick first. Change the answer
 any time:
@@ -261,6 +263,12 @@ The older presets still work as shortcuts, via `settings.toolset` (env var
 | `"full"` (default) | 61 / 31 | Everything above, including filter rules |
 | `"core"` | 24 / 10 | Minimal, plus `get_emails`, `get_email_status`, mark, move, delete, `bulk_action`, labels, drafts, `forward_email`, `download_attachment`, `export_email` |
 | `"minimal"` | 8 / 6 | `list_accounts` `list_mailboxes` `list_emails` `search_emails` `get_email` `get_thread` `send_email` `reply_email` |
+
+An update never changes your tool list. If your config has no `tools` line
+you keep every tool, and the server log mentions once per start that
+`imap-wizard tools` can shorten the list (all 61 tool descriptions take about
+18,000 tokens of your AI app's memory; the 29 that setup starts with take
+about 11,000).
 
 `read_only` still hides every tool that changes mail, whatever you picked.
 Prompts and resources stay in every toolset.
@@ -369,7 +377,15 @@ error instead of being read as "no".
 
 If a `config.toml` exists too, the account comes from the variables but the
 `[settings]` still come from the file, and the server prints one line saying
-so. `read_only` and `require_approval` turned on in either place win.
+so.
+
+Two variables also work beside a `config.toml`, in an AI app's `env` block:
+`MCP_EMAIL_READ_ONLY=true` makes that app read-only, and
+`MCP_EMAIL_REQUIRE_APPROVAL=true` turns on the approval step for it. They can
+never turn a limit off: `read_only` or `require_approval` turned on in either
+place wins. Every other `MCP_EMAIL_*` variable is ignored while the file is in
+charge, and the server prints a warning that names them, so a leftover variable
+never changes what your setup does.
 
 ### Docker
 
@@ -640,6 +656,7 @@ It refuses to listen on a non-local address without a token.
 | Problem | Likely cause | Fix |
 |---|---|---|
 | `MCP error -32001: Request timed out` | Your client stops waiting after 60 s, and a full-text search on a huge mailbox can take longer | Raise the client timeout (`180000` in OpenCode) |
+| The assistant says IMAP Wizard is not set up | No account yet, or a mistake in `config.toml`. The server starts with no mail tools so it can say so | Run the command it names (`imap-wizard account add` or `imap-wizard config validate`), then restart your AI app |
 | Setup says the config file is invalid | A TOML syntax or key error | `imap-wizard config validate` names the line and key |
 | Login fails | Wrong password, or the provider needs an app password | The error shows the server's own reason. Run `imap-wizard test` |
 | Config refused: "would be unencrypted" | `tls` and `starttls` are both off for a remote server | Turn on `tls = true` (port 993/465) or `starttls = true` (port 143/587) |

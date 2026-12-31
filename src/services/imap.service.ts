@@ -940,6 +940,19 @@ export default class ImapService {
     );
   }
 
+  /**
+   * Puts hydrated rows back in the order the page was cut in. A server answers
+   * a UID range in ascending order whatever order was asked for. Sorting the
+   * rows by their date again got the ties wrong: mail from the same second came
+   * out oldest first inside a newest-first list, and a row's Date header can
+   * disagree with the arrival time the page was cut by.
+   */
+  private static orderLikePage(items: EmailMeta[], pageUids: number[]): void {
+    const position = new Map(pageUids.map((uid, index) => [String(uid), index]));
+    const at = (item: EmailMeta): number => position.get(item.id) ?? pageUids.length;
+    items.sort((a, b) => at(a) - at(b));
+  }
+
   /** Newest first; ties broken by UID so the order is stable. */
   private static async sortByDate(
     client: ImapFlow,
@@ -1188,9 +1201,7 @@ export default class ImapService {
       // the hydrated rows. This is safe precisely because the page cut already
       // happened on the full, globally ordered set: sorting two rows is not
       // the per-page-sort bug that motivated the change above.
-      if (sort === 'date') {
-        items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-      }
+      ImapService.orderLikePage(items, pageUids);
       return {
         items,
         total,
@@ -1509,9 +1520,7 @@ export default class ImapService {
 
       // Same in-page re-application as list_emails: the range comes back
       // ascending, so restore this page's own order after hydration.
-      if ((options.sort ?? 'date') === 'date') {
-        items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-      }
+      ImapService.orderLikePage(items, pageUids);
       return {
         items,
         total,
@@ -2116,7 +2125,7 @@ export default class ImapService {
       /** Inline base64 `content` or a local file `path` (checked by the read guard). */
       attachments?: OutgoingAttachmentInput[];
     },
-  ): Promise<{ id?: number; mailbox: string; uidValidity?: string }> {
+  ): Promise<{ id?: number; mailbox: string; uidValidity?: string; created?: true }> {
     const account = this.connections.getAccount(accountName);
     // Read and check files before touching the server.
     const attachments = options.attachments?.length
@@ -2150,12 +2159,13 @@ export default class ImapService {
   async saveComposedDraft(
     accountName: string,
     mail: Record<string, unknown>,
-  ): Promise<{ id?: number; mailbox: string; uidValidity?: string }> {
+  ): Promise<{ id?: number; mailbox: string; uidValidity?: string; created?: true }> {
     const client = await this.connections.getImapClient(accountName);
 
-    // Find the Drafts folder
+    // The \\Drafts special-use folder, else one named "Drafts" (the same choice
+    // send_draft makes when it looks for the draft again).
     const mailboxes = await client.list();
-    const drafts = mailboxes.find((mb) => mb.specialUse === '\\Drafts');
+    const drafts = ImapService.findDraftsFolder(mailboxes);
     const draftsPath = drafts?.path ?? 'Drafts';
 
     // Build via MailComposer so headers are folded/encoded and body is transfer-encoded;
@@ -2174,9 +2184,42 @@ export default class ImapService {
     node.keepBcc = true;
     const rawMessage = await node.build();
 
-    const appendResult = await imapCommand(`Saving draft to "${draftsPath}"`, () =>
-      client.append(draftsPath, toCrlf(rawMessage), ['\\Draft', '\\Seen']),
-    );
+    // A new or self-hosted mailbox may have no Drafts folder yet. A mail app
+    // makes one the first time it saves a draft; so does this. The message is
+    // built first, so a draft that cannot be built never leaves an empty folder.
+    const createDrafts = async (): Promise<void> => {
+      try {
+        await imapCommand(`Creating the "${draftsPath}" folder`, () =>
+          client.mailboxCreate(draftsPath),
+        );
+      } catch (err) {
+        throw new Error(
+          `This account has no Drafts folder, and making one failed: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
+        );
+      }
+    };
+    const append = async (): Promise<unknown> =>
+      imapCommand(`Saving draft to "${draftsPath}"`, () =>
+        client.append(draftsPath, toCrlf(rawMessage), ['\\Draft', '\\Seen']),
+      );
+
+    let created = false;
+    if (!drafts) {
+      await createDrafts();
+      created = true;
+    }
+    let appendResult: unknown;
+    try {
+      appendResult = await append();
+    } catch (err) {
+      // [TRYCREATE]: the server says the folder is gone (removed since the listing,
+      // or listed but not there) and that making it would let the save through.
+      if (created || !/\bTRYCREATE\b/i.test(err instanceof Error ? err.message : '')) throw err;
+      await createDrafts();
+      created = true;
+      appendResult = await append();
+    }
 
     // A server without APPENDUID does not say which UID the draft got. No id is
     // better than a made-up 0, which reads as a real UID to every later caller.
@@ -2187,6 +2230,7 @@ export default class ImapService {
       ...(appended.uidValidity !== undefined
         ? { uidValidity: appended.uidValidity.toString() }
         : {}),
+      ...(created ? { created: true as const } : {}),
     };
   }
 

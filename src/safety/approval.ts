@@ -165,7 +165,7 @@ function describeMail(lead: string, account: string, mail: ComposedMail): string
 export type KeepDraft = (
   account: string,
   mail: ComposedMail,
-) => Promise<{ id?: number; mailbox: string }>;
+) => Promise<{ id?: number; mailbox: string; created?: true }>;
 
 interface GateOptions {
   enabled: boolean;
@@ -281,8 +281,8 @@ export default class ApprovalGate {
   private async keep(account: string, mail: ComposedMail): Promise<string> {
     try {
       if (!this.options.keepDraft) throw new Error('drafts are not available');
-      const { id, mailbox } = await this.options.keepDraft(account, mail);
-      return `The email was not sent. It is saved as a draft in "${mailbox}"${id === undefined ? '' : ` (ID: ${id})`}, and the owner can send it from their mail app.`;
+      const { id, mailbox, created } = await this.options.keepDraft(account, mail);
+      return `The email was not sent. It is saved as a draft in "${mailbox}"${id === undefined ? '' : ` (ID: ${id})`}, and the owner can send it from their mail app.${created ? ` The account had no Drafts folder, so "${mailbox}" was created.` : ''}`;
     } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
       return `The email was not sent, and it could not be saved as a draft (${why}).`;

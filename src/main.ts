@@ -19,8 +19,10 @@ import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/s
 
 import type { BackgroundHandle } from './app.js';
 import { buildServer, buildServices, startBackgroundServices } from './app.js';
+import { loadConfig } from './config/loader.js';
 import { mcpLog } from './logging.js';
 import { PKG_VERSION } from './server.js';
+import type { AppConfig } from './types/index.js';
 
 /**
  * How long a graceful shutdown may take before the process is forced down.
@@ -101,7 +103,20 @@ Examples:
 `.trim();
 
 async function runServer(): Promise<void> {
-  const services = await buildServices();
+  // A config that cannot be loaded does not end the process: the client would
+  // show "failed to connect" and nothing else. The explainer server has no
+  // mail access and tells the assistant what the person needs to do.
+  let config: AppConfig;
+  try {
+    config = await loadConfig();
+  } catch (err) {
+    // On a terminal there is no client to explain it to: say it and stop, as before.
+    if (process.stdin.isTTY) throw err;
+    const { runSetupNeededServer } = await import('./setup-needed.js');
+    await runSetupNeededServer(err);
+    return;
+  }
+  const services = await buildServices(config);
 
   let background: BackgroundHandle | undefined;
   let started = false;
