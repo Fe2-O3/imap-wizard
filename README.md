@@ -490,7 +490,9 @@ it. Restart your AI app afterwards. No tool can turn it off.
 script that forwards. Moves, labels, flags, drafts and moves to Trash never ask.
 
 **What you see:** the recipients (Bcc too), attachments, subject and text. A
-long text is shortened, and the form says how much is not shown. What you
+long text is shortened, and the form says how much is not shown. Claude Code
+shows only the first three lines, so the form also counts the recipients, files
+and characters. Say no if something is missing. What you
 approve is what goes out: if anything changes, you are asked again, and one yes
 covers one action.
 
@@ -507,7 +509,7 @@ that already exist, keep working.
 
 | App | Shows the form |
 |---|---|
-| Claude Code (terminal), Code tab in the Claude desktop app | yes, per its docs. `claude -p` and scheduled runs have nobody to ask |
+| Claude Code (terminal), Code tab in the Claude desktop app | yes. Tried in the terminal; the Code tab is per its docs. `claude -p` and scheduled runs have nobody to ask |
 | VS Code with Copilot | yes, per its docs, except in Autopilot, which cancels it |
 | Cursor | yes, but Cursor has an open bug where it does not appear with several windows open |
 | Codex | depends on its approval policy, which can reject forms |

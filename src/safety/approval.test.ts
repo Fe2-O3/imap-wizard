@@ -202,10 +202,13 @@ describe('approval step, 2025-era client', () => {
     ]) {
       expect(forms[0]?.message).toContain(part);
     }
+    // Claude Code shows only the first three lines, so everything starts there.
+    expect(forms[0]?.message.split('\n')).toHaveLength(3);
     // The safe answer comes first and nothing is filled in.
     expect(forms[0]?.requestedSchema.properties.answer).toEqual({
       type: 'string',
       title: 'Go ahead?',
+      description: '3 recipients, 1 file, 8 characters. If you cannot see them all, pick No.',
       enum: ['No', 'Yes'],
     });
     expect(w.sendMail).toHaveBeenCalledTimes(1);

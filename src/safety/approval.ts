@@ -93,6 +93,8 @@ interface Question {
   subject: unknown;
   /** The form's text, or undefined when it would not fit. */
   message: string | undefined;
+  /** One short line shown beside the answer, where no app hides it. */
+  summary?: string;
 }
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
@@ -132,6 +134,27 @@ function excerpt(text: string, room: number): string {
   return `${text.slice(0, head)} [... ${text.length - room} characters NOT SHOWN ...] ${text.slice(-tail)}`;
 }
 
+/** The HTML part is what most recipients see, so it is what is shown, as text. */
+function shownText(mail: ComposedMail): { body: string; isHtml: boolean } {
+  const isHtml = typeof mail.html === 'string';
+  return { isHtml, body: isHtml ? stripHtml(mail.html as string) : String(mail.text ?? '') };
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** What to expect in the form, so a person can tell when their app cuts it short. */
+function summarizeMail(mail: ComposedMail): string {
+  const people = [mail.to, mail.cc, mail.bcc]
+    .flatMap((list) => String(list ?? '').split(','))
+    .filter((entry) => entry.includes('@')).length;
+  const counts = [
+    plural(people, 'recipient'),
+    plural(filesOf(mail).length, 'file'),
+    plural(shownText(mail).body.length, 'character'),
+  ].join(', ');
+  return `${counts}. If you cannot see them all, pick No.`;
+}
+
 /** The form's text for a message, or undefined when who and what it carries does not fit. */
 function describeMail(lead: string, account: string, mail: ComposedMail): string | undefined {
   const subject = oneLine(mail.subject);
@@ -139,19 +162,20 @@ function describeMail(lead: string, account: string, mail: ComposedMail): string
     (f) =>
       `${oneLine(f.filename) || '(unnamed)'} (${Buffer.byteLength(String(f.content ?? ''), 'base64')} bytes)`,
   );
+  // Claude Code shows only the first three lines of a form. Each of these is one line, so a
+  // normal email shows who it goes to, its files and subject, and the start of the text.
   const details = [
-    `${lead} Account: ${oneLine(account)}.`,
-    `To: ${oneLine(mail.to) || '(none)'}`,
-    ...(mail.cc ? [`Cc: ${oneLine(mail.cc)}`] : []),
-    ...(mail.bcc ? [`Bcc: ${oneLine(mail.bcc)}`] : []),
-    `Attachments: ${files.length > 0 ? files.join(', ') : 'none'}`,
-    `Subject: ${subject}`,
+    [
+      `${lead} To: ${oneLine(mail.to) || '(none)'}.`,
+      ...(mail.cc ? [`Cc: ${oneLine(mail.cc)}.`] : []),
+      ...(mail.bcc ? [`Bcc: ${oneLine(mail.bcc)}.`] : []),
+      `Account: ${oneLine(account)}.`,
+    ].join(' '),
+    `Attachments: ${files.length > 0 ? files.join(', ') : 'none'}. Subject: ${subject}`,
   ].join('\n');
   if (details.length > MAX_DETAILS || subject.length > MAX_SUBJECT) return undefined;
 
-  // The HTML part is what most recipients see, so it is what is shown, as text.
-  const isHtml = typeof mail.html === 'string';
-  const body = isHtml ? stripHtml(mail.html as string) : String(mail.text ?? '');
+  const { body, isHtml } = shownText(mail);
   // The text comes last: it may be written to look like the lines above it.
   const label = `Text${isHtml ? ' (from HTML)' : ''}, ${body.length} characters: `;
   const clean = body
@@ -223,7 +247,12 @@ export default class ApprovalGate {
             requestedSchema: {
               type: 'object',
               properties: {
-                [FIELD]: { type: 'string', title: 'Go ahead?', enum: [NO, YES] },
+                [FIELD]: {
+                  type: 'string',
+                  title: 'Go ahead?',
+                  ...(question.summary ? { description: question.summary } : {}),
+                  enum: [NO, YES],
+                },
               },
               required: [FIELD],
             },
@@ -251,6 +280,7 @@ export default class ApprovalGate {
           account,
           subject: { mail: mailFingerprint(mail), extra },
           message: describeMail(lead, account, mail),
+          summary: summarizeMail(mail),
         });
       } catch (err) {
         if (err instanceof ApprovalRefused) throw new ApprovalRefused(err.reason, mail);

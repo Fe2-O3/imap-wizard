@@ -126,10 +126,8 @@ export default function registerManageTools(
             subject: { emailId, mailbox: cleanMailbox, from, subject, date },
             message: [
               `Permanently delete this email? This cannot be undone. Account: ${account}. Folder: ${cleanMailbox}.`,
+              `From: ${from}. Date: ${date}. Subject: ${subject}`,
               ...plan.notes,
-              `From: ${from}`,
-              `Date: ${date}`,
-              `Subject: ${subject}`,
             ].join('\n'),
           });
         }
