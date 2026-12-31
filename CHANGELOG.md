@@ -8,6 +8,16 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 ## [Unreleased]
 
+### Changed
+
+- Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 29,000, with nothing left out but the markup. Set `format="full"` for the original.
+- Only very long emails are cut: at 100,000 characters in `get_email`, and at 20,000 per message in `get_emails` and `get_thread`. An ordinary email comes back whole, as before. A cut says how much is left. Read on with the new `offset` setting of `get_email`, or set `maxLength` yourself.
+
+### Added
+
+- Setup now asks one plain question before the tick boxes: may your AI send email as you? Both answers say what happens. "No" means it writes drafts and you press send. After any tool choice, in setup or in `imap-wizard tools`, a line says whether sending is on.
+- If every tool is on, the server log says that `imap-wizard tools` can shorten the list and what that saves (about 18,000 tokens for all 61 tools, about 11,000 for the 29 that setup starts with). Nothing changes unless you choose it. An update never removes tools.
+
 ### Fixed
 
 - If no email account is set up yet, or `config.toml` has a mistake, your AI app no longer just shows "failed to connect". The server starts with no mail access and one tool that tells the assistant what is wrong and which command to run, such as `npx -y imap-wizard account add`. In a terminal it still prints the problem and stops.
@@ -21,16 +31,6 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 - `save_draft` works on a mailbox that has no Drafts folder yet, such as a new or self-hosted account. It makes the folder and tells you, as a mail app would. Before, it failed with the server's "no such folder" reply. It also finds a folder named Drafts that the server has not marked as the drafts folder.
 
 - Emails that arrived in the same second are now listed newest first, like the rest of the list. They used to come out oldest first inside each page. An email whose sender's clock was wrong no longer jumps out of place either.
-
-### Added
-
-- Setup now asks one plain question before the tick boxes: may your AI send email as you? Both answers say what happens. "No" means it writes drafts and you press send. After any tool choice, in setup or in `imap-wizard tools`, a line says whether sending is on.
-- If every tool is on, the server log says that `imap-wizard tools` can shorten the list and what that saves (about 18,000 tokens for all 61 tools, about 11,000 for the 29 that setup starts with). Nothing changes unless you choose it. An update never removes tools.
-
-### Changed
-
-- Reading an email uses far less of your AI app's memory. `get_email` and `get_thread` now return plain text by default instead of the original, so an HTML-only email no longer arrives as raw markup. In a test, one promotional email went from about 78,000 characters to 29,000, with nothing left out but the markup. Set `format="full"` for the original.
-- Only very long emails are cut: at 100,000 characters in `get_email`, and at 20,000 per message in `get_emails` and `get_thread`. An ordinary email comes back whole, as before. A cut says how much is left. Read on with the new `offset` setting of `get_email`, or set `maxLength` yourself.
 
 ## [0.3.8] — 2026-12-30
 
