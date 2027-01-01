@@ -85,6 +85,9 @@ function loadFromEnv(): RawAppConfig | null {
     },
     settings: {
       rate_limit: parseInt(process.env.MCP_EMAIL_RATE_LIMIT ?? '10', 10),
+      ...(process.env.MCP_EMAIL_DEFAULT_ACCOUNT
+        ? { default_account: process.env.MCP_EMAIL_DEFAULT_ACCOUNT }
+        : {}),
       send: {
         max_attachment_mb: parseInt(process.env.MCP_EMAIL_SEND_MAX_ATTACHMENT_MB ?? '25', 10),
       },
@@ -361,6 +364,7 @@ async function normalizeConfig(raw: RawAppConfig): Promise<AppConfig> {
   return {
     settings: {
       rateLimit: raw.settings.rate_limit,
+      ...(raw.settings.default_account ? { defaultAccount: raw.settings.default_account } : {}),
       send: {
         maxAttachmentMb: raw.settings.send.max_attachment_mb,
       },

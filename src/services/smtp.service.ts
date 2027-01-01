@@ -14,7 +14,7 @@ import { mcpLog } from '../logging.js';
 import type { ApproveMail } from '../safety/approval.js';
 import type RateLimiter from '../safety/rate-limiter.js';
 import { MAX_EMAIL_BODY_LENGTH, sanitizeTemplateVariable } from '../safety/validation.js';
-import type { AccountConfig, DryRunPlan, SendResult } from '../types/index.js';
+import type { AccountConfig, DryRunPlan, EmailAddress, SendResult } from '../types/index.js';
 import { stripHtml } from '../utils/html.js';
 import { originalAsText, quoteOriginalAsHtml, quoteOriginalAsText } from '../utils/quote.js';
 import { sanitizeInline } from '../utils/sanitize-text.js';
@@ -337,18 +337,18 @@ export default class SmtpService {
     }
 
     if (options.replyAll) {
-      // Add all original To recipients except ourselves
-      original.to
-        .filter((addr) => addr.address !== account.email)
-        .forEach((addr) => {
-          to.push(addr.address);
-        });
-      // Add CC recipients except ourselves
-      (original.cc ?? [])
-        .filter((addr) => addr.address !== account.email)
-        .forEach((addr) => {
-          cc.push(addr.address);
-        });
+      const taken = new Set([account.email, ...to].map((address) => address.toLowerCase()));
+      const addNewRecipients = (addresses: EmailAddress[] = []): string[] => {
+        const fresh: string[] = [];
+        for (const { address } of addresses) {
+          const key = address.toLowerCase();
+          if (!taken.has(key)) fresh.push(address);
+          taken.add(key);
+        }
+        return fresh;
+      };
+      to.push(...addNewRecipients(original.to));
+      cc.push(...addNewRecipients(original.cc));
     }
 
     // Build threading headers

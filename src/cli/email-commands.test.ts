@@ -38,10 +38,20 @@ describe('email CLI', () => {
 
   it('selects a requested account and reports unknown names', () => {
     const account = { name: 'personal' };
-    const accountConfig = { accounts: [account] } as unknown as AppConfig;
+    const accountConfig = { accounts: [account], settings: {} } as unknown as AppConfig;
 
     expect(resolveAccount(accountConfig, 'personal')).toBe(account);
     expect(() => resolveAccount(accountConfig, 'missing')).toThrow(/Unknown account/);
+  });
+
+  it('uses default_account, or the first account without one', () => {
+    const accounts = [{ name: 'personal' }, { name: 'work' }];
+    const withDefault = (defaultAccount?: string): AppConfig =>
+      ({ accounts, settings: { defaultAccount } }) as unknown as AppConfig;
+
+    expect(resolveAccount(withDefault()).name).toBe('personal');
+    expect(resolveAccount(withDefault('work')).name).toBe('work');
+    expect(() => resolveAccount(withDefault('gone'))).toThrow(/Unknown account "gone"/);
   });
 
   it('lists messages through the IMAP service', async () => {

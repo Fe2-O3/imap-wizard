@@ -102,8 +102,35 @@ describe('getThread', () => {
     const { service } = buildThread(60);
     const thread = await service.getThread('a', id(40));
     expect(thread.messageCount).toBe(50);
+    expect(thread.truncated).toBe(true);
     const got = new Set(thread.messages.map((m) => Number(m.id)));
     expect(Array.from({ length: 40 }, (_, i) => i + 1).every((n) => got.has(n))).toBe(true);
+  });
+
+  it('does not mark a complete 50-message thread as incomplete', async () => {
+    const { service } = buildThread(50);
+    const thread = await service.getThread('a', id(50));
+    expect(thread.messageCount).toBe(50);
+    expect(thread.truncated).toBe(false);
+  });
+
+  it('follows at most 100 ids and keeps the newest references after the parent', async () => {
+    const { client, service } = buildThread(150);
+    await service.getThread('a', id(150));
+    const searchedIds = client.search.mock.calls.flatMap(([query]) => {
+      const terms = 'or' in query ? query.or : [query];
+      return terms.flatMap((term) =>
+        Object.entries(term.header)
+          .filter(([name]) => name === 'Message-ID')
+          .map(([, value]) => value),
+      );
+    });
+    expect(searchedIds.filter((searched) => searched !== id(150))).toHaveLength(99);
+    expect(searchedIds).toContain(id(149));
+    expect(searchedIds).toContain(id(51));
+    expect(searchedIds).not.toContain(id(50));
+    const thread = await service.getThread('a', id(150));
+    expect(thread.truncated).toBe(true);
   });
 
   it('takes bodies from the body cache, and flags from the server', async () => {

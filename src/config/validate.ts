@@ -143,6 +143,13 @@ export function findConsistencyIssues(raw: RawAppConfig): ConsistencyIssue[] {
     seen.add(account.name);
   }
 
+  if (settings.default_account && !seen.has(settings.default_account)) {
+    issues.push({
+      severity: 'error',
+      message: `default_account "${settings.default_account}" does not name a configured account`,
+    });
+  }
+
   for (const account of accounts) {
     if (account.imap.tls && account.imap.starttls) {
       issues.push({ severity: 'warning', message: imapTlsConflictWarning(account.name) });

@@ -60,15 +60,35 @@ The adapted files are:
 
 Later fixes adapted from Mailoo, each from the commit named:
 
-  src/services/smtp.service.ts               refused recipients (1a85408); drafts and
-                                             forwards that could not be read (ddd1905)
+  src/services/smtp.service.ts               refused recipients and reply-all to our own
+                                             address (1a85408); drafts and forwards that
+                                             could not be read (ddd1905)
   src/services/imap.service.ts               every part of a draft (84ecd4b); date and
-                                             size filters (d27efc6, 336b7db)
+                                             size filters (d27efc6, 336b7db); long
+                                             threads (df39e34)
+  src/utils/meeting-url.ts                   whole Zoom links (eb58dc1)
+  src/utils/local-date.ts                    dates without a time (eaa5291)
+  src/services/calendar.service.ts           cancelled meetings and replies (8368439)
+  src/services/hooks.service.ts
+  src/utils/calendar-state.ts                folder and Message-ID in the list of added
+                                             events (91408f2, d763be6)
+  src/tools/default-account.ts               default account (idea from 61eb252; the
+                                             code is original)
+  src/cli/account-commands.ts                default account kept on rename and delete
+                                             (3858fe7)
   src/cli/install-commands.ts                settings kept on install (670a4e9; Claude
                                              Code and Codex are added here)
   src/services/partly-refused.test.ts        tests for the above
   src/services/draft-whole.test.ts
   src/services/search-filters.test.ts
+
+Later changes adapted from email-mcp, each from the commit named:
+
+  src/cli/completion.ts                      shell completion (e0c6563)
+  src/main.ts                                server code loaded only when it starts
+                                             (a0f9ca6)
+  src/utils/watcher-state.ts                 the watcher's place across restarts (c5b095b)
+  src/services/watcher.service.ts            wait after a rejected password (b2dfc3c)
 
 "Mailoo" and "Bitfloo" are names of their respective owners. They are used here
 only to attribute the code above and are not used as branding for this project.

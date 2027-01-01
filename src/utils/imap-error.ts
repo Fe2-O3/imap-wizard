@@ -68,6 +68,32 @@ const IMAPFLOW_CONNECTIVITY_CODES = new Set([
   'ClosedAfterConnectText',
 ]);
 
+/** The error and its `cause` chain, outermost first. Bounded, so a cyclic `cause` cannot loop. */
+function causeChain(err: unknown): Array<Record<string, unknown>> {
+  const chain: Array<Record<string, unknown>> = [];
+  let current: unknown = err;
+  for (let depth = 0; depth < 8 && current && typeof current === 'object'; depth += 1) {
+    chain.push(current as Record<string, unknown>);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return chain;
+}
+
+/** RFC 5530 codes for "not now": the server refused the login, but not because of the password. */
+const TEMPORARY_REFUSAL_CODES = new Set(['UNAVAILABLE', 'INUSE', 'LIMIT', 'SERVERBUG']);
+
+/**
+ * Whether the server rejected the credentials, walking `cause` chains. ImapFlow sets
+ * `authenticationFailed` for every refused login, also for one the server calls temporary.
+ */
+export function isRejectedLogin(err: unknown): boolean {
+  return causeChain(err).some(
+    (e) =>
+      e.authenticationFailed === true &&
+      !TEMPORARY_REFUSAL_CODES.has(String(e.serverResponseCode).toUpperCase()),
+  );
+}
+
 /**
  * Whether an error means the server was unreachable, walking `cause` chains.
  *
@@ -76,14 +102,7 @@ const IMAPFLOW_CONNECTIVITY_CODES = new Set([
  * never match — those are answers from a reachable server and must surface.
  */
 export function isConnectivityError(err: unknown): boolean {
-  const chain: Array<{ code?: unknown; authenticationFailed?: unknown }> = [];
-  let current: unknown = err;
-  // Bounded so a cyclic `cause` cannot loop forever.
-  for (let depth = 0; depth < 8 && current && typeof current === 'object'; depth += 1) {
-    chain.push(current as { code?: unknown; authenticationFailed?: unknown });
-    current = (current as { cause?: unknown }).cause;
-  }
-
+  const chain = causeChain(err);
   if (chain.some((e) => e.authenticationFailed === true)) return false;
   return chain.some(
     (e) =>

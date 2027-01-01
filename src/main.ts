@@ -15,13 +15,7 @@
 // First, so it runs before anything loads node:sqlite.
 import './quiet-warnings.js';
 
-import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio';
-
 import type { BackgroundHandle } from './app.js';
-import { buildServer, buildServices, startBackgroundServices } from './app.js';
-import { loadConfig } from './config/loader.js';
-import { mcpLog } from './logging.js';
-import { PKG_VERSION } from './server.js';
 import type { AppConfig } from './types/index.js';
 
 /**
@@ -66,6 +60,7 @@ Commands:
   reply       Reply to an email
   send        Send an email
   notify      Test and diagnose desktop notifications
+  completion  Print a shell completion script (zsh, bash, fish)
   help        Show this help message
 
 Examples:
@@ -100,9 +95,23 @@ Examples:
   imap-wizard send --help              # Show options for an email command
   imap-wizard notify test              # Send a test notification
   imap-wizard notify status            # Check notification platform support
+  eval "$(imap-wizard completion zsh)" # In ~/.zshrc: complete commands on Tab
 `.trim();
 
 async function runServer(): Promise<void> {
+  // Loaded here, not at the top: the other commands answer faster without them.
+  const [
+    { StdioServerTransport, serveStdio },
+    { buildServer, buildServices, startBackgroundServices },
+    { loadConfig },
+    { mcpLog },
+  ] = await Promise.all([
+    import('@modelcontextprotocol/server/stdio'),
+    import('./app.js'),
+    import('./config/loader.js'),
+    import('./logging.js'),
+  ]);
+
   // A config that cannot be loaded does not end the process: the client would
   // show "failed to connect" and nothing else. The explainer server has no
   // mail access and tells the assistant what the person needs to do.
@@ -136,7 +145,7 @@ async function runServer(): Promise<void> {
   // The getter rebuilds the wrapper per call so `lastActivity` is stamped at
   // delivery time, not at assignment time.
   const transport = new StdioServerTransport();
-  type TransportOnMessage = NonNullable<StdioServerTransport['onmessage']>;
+  type TransportOnMessage = NonNullable<(typeof transport)['onmessage']>;
   let deliver: TransportOnMessage | undefined;
   Object.defineProperty(transport, 'onmessage', {
     configurable: true,
@@ -329,10 +338,25 @@ async function main(): Promise<void> {
       break;
     }
 
+    case 'completion': {
+      const { default: runCompletionCommand } = await import('./cli/completion.js');
+      runCompletionCommand(process.argv[3]);
+      break;
+    }
+
+    // Not in HELP: the completion scripts call it for account names.
+    case '__complete': {
+      const { runCompleteHelper } = await import('./cli/completion.js');
+      await runCompleteHelper(process.argv[3]);
+      break;
+    }
+
     case '--version':
-    case '-v':
+    case '-v': {
+      const { PKG_VERSION } = await import('./server.js');
       console.log(PKG_VERSION);
       break;
+    }
 
     case 'help':
     case '--help':

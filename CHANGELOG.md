@@ -22,8 +22,20 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
   - To turn it on for one AI app only, set `MCP_EMAIL_REQUIRE_APPROVAL=true` in that app's settings.
 - Setup now asks one plain question before the tick boxes: may your AI send email as you? Both answers say what happens. "No" means it writes drafts and you press send. After any tool choice, in setup or in `imap-wizard tools`, a line says whether sending is on.
 - If every tool is on, the server log says that `imap-wizard tools` can shorten the list and what that saves (about 18,000 tokens for all 61 tools, about 11,000 for the 29 that setup starts with). Nothing changes unless you choose it. An update never removes tools.
+- You can leave out the account name when you have only one account. With several, set `default_account = "work"` under `[settings]`, or your AI is told which names to choose from. It never guesses. A mistyped name is still an error. Renaming that account with `imap-wizard account edit` updates the setting, and deleting it clears the setting. The `imap-wizard list`, `send` and other email commands use it too. (Adapted from Mailoo.)
+- Tab completion for the `imap-wizard` command in zsh, bash and fish, including your account names. Add `eval "$(imap-wizard completion zsh)"` to `~/.zshrc`. (Adapted from the original project.)
+- `get_thread` says when a thread may be incomplete. It returns at most 50 messages and used to stop there without a word. It also follows at most 100 references from one email, because the sender decides how many there are. (Adapted from Mailoo.)
 
 ### Fixed
+
+- If you use new-mail rules or alerts: mail that arrived while the server was off is no longer missed. After a restart it goes on from the last email it handled. As after a lost connection, only mail from the last hour is acted on, and the log says how many older emails were skipped. The first start after this update begins with new mail only, as before. (Adapted from the original project.)
+- If the mail server rejects your password, the new-mail watcher now waits 15 minutes before it tries again and logs how to fix it. It used to try every minute, which can get an account locked. (Adapted from the original project.)
+- Automatic calendar adds no longer put a cancelled meeting, or someone's reply to an invitation, in your calendar as a new event. `add_to_calendar` still adds what you ask for, and now tells you if the meeting was cancelled. (Adapted from Mailoo.)
+- Automatic calendar adds no longer skip an invitation because an email in another folder has the same number, and no longer add one twice when a rule moves it to another watched folder. (Adapted from Mailoo.)
+- A reminder or calendar date without a time, such as `2026-02-28`, now means that day where you are. In the Americas it used to mean the evening before. A date that does not exist, such as `2026-02-30`, is now an error. (Adapted from Mailoo.)
+- Zoom links keep the whole passcode when it contains a dot, and links on company addresses with a hyphen are found. (Adapted from Mailoo.)
+- Reply-all no longer sends you a copy when your own address is written with other capital letters, and nobody gets the reply twice. (Adapted from Mailoo.)
+- The help for `imap-wizard flag` and `delete` listed an `--occurrence` option that they refuse. The help for `reply` and `send` now lists `--mailbox` and `--account`.
 
 - If no email account is set up yet, or `config.toml` has a mistake, your AI app no longer just shows "failed to connect". The server starts with no mail access and one tool that tells the assistant what is wrong and which command to run, such as `npx -y imap-wizard account add`. In a terminal it still prints the problem and stops.
 - A mistake in `config.toml` is now reported as one plain line per problem, for example `accounts.0.email: Invalid email address`. It used to print a block of JSON.
@@ -36,6 +48,10 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 - `save_draft` works on a mailbox that has no Drafts folder yet, such as a new or self-hosted account. It makes the folder and tells you, as a mail app would. Before, it failed with the server's "no such folder" reply. It also finds a folder named Drafts that the server has not marked as the drafts folder.
 
 - Emails that arrived in the same second are now listed newest first, like the rest of the list. They used to come out oldest first inside each page. An email whose sender's clock was wrong no longer jumps out of place either.
+
+### Security
+
+- Updated `cross-spawn`, `hono` and the test tool `testcontainers`, which had known vulnerabilities. `pnpm audit` now reports none.
 
 ## [0.3.8] — 2026-12-30
 

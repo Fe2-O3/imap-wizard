@@ -61,6 +61,9 @@ async function showConfig(): Promise<void> {
   console.log(`Config file: ${CONFIG_FILE}\n`);
   console.log(`[settings]`);
   console.log(`  rate_limit = ${config.settings.rateLimit}`);
+  if (config.settings.defaultAccount) {
+    console.log(`  default_account = ${JSON.stringify(config.settings.defaultAccount)}`);
+  }
   console.log(`  send.max_attachment_mb = ${config.settings.send.maxAttachmentMb}`);
   console.log(`  verification.enabled = ${config.settings.verification.enabled}`);
   console.log(

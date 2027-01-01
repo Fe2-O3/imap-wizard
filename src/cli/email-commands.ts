@@ -34,12 +34,13 @@ const USAGE: Record<string, string> = {
   read: 'imap-wizard read <id> [--account NAME] [--mailbox INBOX] [--mark-read] [--json]',
   search: 'imap-wizard search <query> [--account NAME] [--mailbox INBOX] [--limit 20] [--json]',
   mailboxes: 'imap-wizard mailboxes [--account NAME] [--json]',
-  flag: 'imap-wizard flag <id> [--off] [--account NAME] [--mailbox INBOX] [--occurrence N]',
-  delete: 'imap-wizard delete <id> [--yes] [--account NAME] [--mailbox INBOX] [--occurrence N]',
+  flag: 'imap-wizard flag <id> [--off] [--account NAME] [--mailbox INBOX]',
+  delete: 'imap-wizard delete <id> [--yes] [--account NAME] [--mailbox INBOX]',
   attach:
     'imap-wizard attach <id> <filename> [dest-dir] [--account NAME] [--mailbox INBOX] [--occurrence N]',
-  reply: 'imap-wizard reply <id> --body TEXT [--all] [--html] [--attach FILE]... [--account NAME]',
-  send: 'imap-wizard send --to a@b[,c@d] --subject S --body B [--cc ..] [--bcc ..] [--html] [--attach FILE]...',
+  reply:
+    'imap-wizard reply <id> --body TEXT [--all] [--html] [--attach FILE]... [--account NAME] [--mailbox INBOX]',
+  send: 'imap-wizard send --to a@b[,c@d] --subject S --body B [--cc ..] [--bcc ..] [--html] [--attach FILE]... [--account NAME]',
 };
 
 function emailUsage(command: string): string {
@@ -67,7 +68,11 @@ async function buildCliServices(): Promise<CliServices> {
   };
 }
 
-export function resolveAccount(config: AppConfig, requested?: string): AccountConfig {
+/** The account named, else `settings.default_account`, else the first one configured. */
+export function resolveAccount(
+  config: AppConfig,
+  requested = config.settings.defaultAccount,
+): AccountConfig {
   if (requested) {
     const found = config.accounts.find((account) => account.name === requested);
     if (!found) {

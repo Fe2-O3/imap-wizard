@@ -4,11 +4,15 @@
  * - a folder it cannot open never leaves a logged-in client behind with no
  *   error listener (that client crashed the stdio server when it timed out);
  * - a STARTTLS account is never watched over a connection that may skip TLS;
- * - a reconnect keeps its place, catches up on recent mail and skips old mail;
+ * - a reconnect or a restart keeps its place, catches up on recent mail and skips old mail;
  * - one message with an unreadable Date header never stalls it.
  */
 
+import { mkdir, rm } from 'node:fs/promises';
+
+import { WATCHER_STATE_FILE } from '../config/xdg.js';
 import type { AccountConfig, WatcherConfig } from '../types/index.js';
+import { readWatermark, writeWatermark } from '../utils/watcher-state.js';
 import eventBus from './event-bus.js';
 import WatcherService, { CATCH_UP_WINDOW_MS } from './watcher.service.js';
 
@@ -119,7 +123,8 @@ function message(uid: number, extra: Record<string, unknown> = {}): Record<strin
   };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await rm(WATCHER_STATE_FILE, { recursive: true, force: true });
   instances.length = 0;
   logs.length = 0;
   plan.lockFails = false;
@@ -258,6 +263,68 @@ describe('reconnect', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('restart', () => {
+  const emittedIds = (): string[] =>
+    vi
+      .mocked(eventBus.emit)
+      .mock.calls.filter(([name]) => name === 'email:new')
+      .flatMap(([, event]) => (event as { emails: { id: string }[] }).emails.map((e) => e.id));
+
+  async function startAt(uidNext: number, messages: Record<string, unknown>[] = []) {
+    plan.uidNext = uidNext;
+    plan.messages = messages;
+    const watcher = new WatcherService(config, [account()]);
+    await watcher.start();
+    return watcher;
+  }
+
+  it('handles mail of the last hour that arrived while it was off, and skips older mail', async () => {
+    await (await startAt(100)).stop();
+    const old = new Date(Date.now() - CATCH_UP_WINDOW_MS - 60_000);
+    const watcher = await startAt(102, [message(100, { internalDate: old }), message(101)]);
+    expect(instances[1].fetch).toHaveBeenCalledWith('100:*', expect.anything(), { uid: true });
+    expect(emittedIds()).toEqual(['101']);
+    expect(logs.join('\n')).toMatch(/Skipped 1 message/);
+    await watcher.stop();
+    expect(await readWatermark('test', 'INBOX')).toEqual({ uidValidity: '1', lastSeenUid: 101 });
+  });
+
+  it('applies the one-hour limit to waiting mail only, also when a new email comes first', async () => {
+    await (await startAt(100)).stop();
+    const old = new Date(Date.now() - CATCH_UP_WINDOW_MS - 60_000);
+    // 100 waited while the watcher was off; 101 is an old email moved in just now.
+    const waiting = [message(100, { internalDate: old }), message(101, { internalDate: old })];
+    const starting = startAt(101, waiting);
+    await vi.waitFor(() => expect(instances[1]?.handlers.exists).toBeDefined());
+    instances[1].handlers.exists?.({ path: 'INBOX', count: 2, prevCount: 1 });
+    const watcher = await starting;
+    expect(emittedIds()).toEqual(['101']);
+    await watcher.stop();
+  });
+
+  it.each([
+    ['the folder was renumbered', { uidValidity: '2', lastSeenUid: 50 }],
+    ['the saved place is past the newest mail', { uidValidity: '1', lastSeenUid: 500 }],
+  ])('starts from now when %s', async (_why, saved) => {
+    await writeWatermark('test', 'INBOX', saved);
+    const watcher = await startAt(100, [message(99)]);
+    expect(instances[0].fetch).not.toHaveBeenCalled();
+    expect(watcher.getStatus()[0].lastSeenUid).toBe(99);
+    await watcher.stop();
+  });
+
+  it('keeps watching, with a log line, when the place cannot be read or saved', async () => {
+    await mkdir(WATCHER_STATE_FILE, { recursive: true });
+    const watcher = await startAt(100);
+    plan.messages = [message(100)];
+    instances[0].handlers.exists?.({ path: 'INBOX', count: 2, prevCount: 1 });
+    await vi.waitFor(() => expect(emittedIds()).toEqual(['100']));
+    await watcher.stop();
+    expect(logs.join('\n')).toMatch(/Could not read where/);
+    expect(logs.join('\n')).toMatch(/Could not save where/);
   });
 });
 
