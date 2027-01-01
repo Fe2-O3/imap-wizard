@@ -10,6 +10,19 @@ import type { CalendarEvent, EmailAddress } from '../types/index.js';
 
 type IcalComponent = CalendarComponent;
 
+/** RFC 5546 methods that answer an invitation instead of creating one. */
+const ANSWER_METHODS = new Set(['REPLY', 'REFRESH', 'COUNTER', 'DECLINECOUNTER']);
+
+/** An event is a cancellation when either calendar marker says it is. */
+export function isCancellation(event: CalendarEvent): boolean {
+  return event.status === 'CANCELLED' || event.method?.toUpperCase() === 'CANCEL';
+}
+
+/** Neither a cancellation nor an attendee's answer: an event to put in the calendar. */
+export function isInvitation(event: CalendarEvent): boolean {
+  return !isCancellation(event) && !ANSWER_METHODS.has(event.method?.toUpperCase() ?? '');
+}
+
 export default class CalendarService {
   /**
    * Parse ICS text content into structured CalendarEvent objects.
@@ -64,19 +77,17 @@ export default class CalendarService {
    */
   // eslint-disable-next-line class-methods-use-this
   extractFromParts(icsContents: string[]): CalendarEvent[] {
-    const allEvents: CalendarEvent[] = [];
-    const seenUids = new Set<string>();
+    const byUid = new Map<string, CalendarEvent>();
 
     icsContents.forEach((content) => {
-      const events = CalendarService.parseIcs(content);
-      events.forEach((event) => {
-        if (!seenUids.has(event.uid)) {
-          seenUids.add(event.uid);
-          allEvents.push(event);
-        }
+      CalendarService.parseIcs(content).forEach((event) => {
+        // A mail that cancels a meeting and invites to it again keeps its UID: the invitation counts.
+        const seen = byUid.get(event.uid);
+        if (!seen || (!isInvitation(seen) && isInvitation(event))) byUid.set(event.uid, event);
       });
     });
 
+    const allEvents = [...byUid.values()];
     allEvents.sort((a, b) => a.start.localeCompare(b.start));
     return allEvents;
   }

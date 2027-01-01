@@ -51,7 +51,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 vi.mock('../logging.js', () => ({ mcpLog: vi.fn().mockResolvedValue(undefined) }));
 
 import CacheStore from '../cache/store.js';
-import { isCalendarProcessed, markCalendarProcessed } from '../utils/calendar-state.js';
+import { calendarProcessedEntry, markCalendarProcessed } from '../utils/calendar-state.js';
 import { refusedFileName, saveNewFile } from '../utils/save-file.js';
 import ImapService from './imap.service.js';
 import LocalCalendarService, { escapeICS } from './local-calendar.service.js';
@@ -230,10 +230,14 @@ describe('calendar file text', () => {
 describe('file modes', () => {
   it('the calendar state file and folder are owner-only, and concurrent marks keep every entry', async () => {
     await Promise.all(
-      Array.from({ length: 12 }, (_, i) => markCalendarProcessed('acct', String(i), 'event')),
+      Array.from({ length: 12 }, (_, i) =>
+        markCalendarProcessed({ account: 'acct', mailbox: 'INBOX', id: String(i) }, 'event'),
+      ),
     );
     for (let i = 0; i < 12; i += 1) {
-      expect(await isCalendarProcessed('acct', String(i))).toBe(true);
+      expect(
+        await calendarProcessedEntry({ account: 'acct', mailbox: 'INBOX', id: String(i) }),
+      ).toBeDefined();
     }
     const file = path.join(
       process.env.XDG_STATE_HOME ?? '',

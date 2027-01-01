@@ -10,12 +10,10 @@
  * of this state — it only gates the automatic hook trigger.
  */
 
-import { chmod, mkdir, open, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile } from 'node:fs/promises';
 
 import { CALENDAR_STATE_FILE } from '../config/xdg.js';
-
-const LOCK_FILE = `${CALENDAR_STATE_FILE}.lock`;
+import { withStateLock, writeStateFile } from './state-file.js';
 
 export type CalendarAction = 'event' | 'reminder' | 'both' | 'skipped';
 
@@ -29,8 +27,31 @@ interface StateFile {
   processedEmails: Record<string, ProcessedEntry>;
 }
 
-function stateKey(accountName: string, emailId: string): string {
-  return `${accountName.replace(/\s+/g, '_')}__${emailId}`;
+/** The email an entry is about. IMAP numbers messages per folder, so `id` alone is not enough. */
+export interface CalendarEmail {
+  account: string;
+  mailbox: string;
+  id: string;
+  /** The Message-ID header. Stays the same when a rule moves the email to another watched folder. */
+  messageId?: string;
+}
+
+/**
+ * INBOX keeps the key that earlier versions wrote, or their entries would be missed and their
+ * events added again. The other keys are JSON, so no two folder names or Message-IDs, which
+ * come from outside, can be written in a way that makes them equal.
+ */
+function uidKey({ account, mailbox, id }: CalendarEmail): string {
+  return mailbox.toUpperCase() === 'INBOX'
+    ? `${account.replace(/\s+/g, '_')}__${id}`
+    : JSON.stringify(['uid', account, mailbox, id]);
+}
+
+function keysFor(email: CalendarEmail): string[] {
+  const messageId = email.messageId?.replace(/^<|>$/g, '');
+  return messageId
+    ? [uidKey(email), JSON.stringify(['message-id', email.account, messageId])]
+    : [uidKey(email)];
 }
 
 async function readState(): Promise<StateFile> {
@@ -46,75 +67,27 @@ async function readState(): Promise<StateFile> {
   return JSON.parse(raw) as StateFile;
 }
 
-async function writeState(state: StateFile): Promise<void> {
-  await mkdir(dirname(CALENDAR_STATE_FILE), { recursive: true, mode: 0o700 });
-  // Temp file then rename: a reader never sees a half-written file. Owner-only,
-  // because it holds account names, mail ids and event titles.
-  const tmp = `${CALENDAR_STATE_FILE}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    await writeFile(tmp, JSON.stringify(state, null, 2), { encoding: 'utf8', mode: 0o600 });
-    await rename(tmp, CALENDAR_STATE_FILE);
-  } catch (err) {
-    await rm(tmp, { force: true });
-    throw err;
-  }
-  await chmod(CALENDAR_STATE_FILE, 0o600);
-}
-
-/**
- * Acquire a file-based lock, execute fn, then release.
- * Uses exclusive file creation (O_CREAT | O_EXCL) to prevent concurrent writes.
- */
-async function withStateLock<T>(fn: () => Promise<T>): Promise<T> {
-  await mkdir(dirname(LOCK_FILE), { recursive: true, mode: 0o700 });
-
-  const acquire = async (retries: number): Promise<Awaited<ReturnType<typeof open>>> => {
-    try {
-      return await open(LOCK_FILE, 'wx');
-    } catch {
-      if (retries <= 0) {
-        // Stale lock fallback — force acquire after retries exhausted
-        return open(LOCK_FILE, 'w');
-      }
-      return new Promise<Awaited<ReturnType<typeof open>>>((resolve) => {
-        setTimeout(() => {
-          resolve(acquire(retries - 1));
-        }, 50);
-      });
-    }
-  };
-
-  const lockHandle = await acquire(20);
-
-  try {
-    return await fn();
-  } finally {
-    await lockHandle.close();
-    await unlink(LOCK_FILE).catch(() => {});
-  }
-}
-
-/** Returns true if this email has already been auto-processed by the hook system. */
-export async function isCalendarProcessed(accountName: string, emailId: string): Promise<boolean> {
-  const state = await readState();
-  return stateKey(accountName, emailId) in state.processedEmails;
+/** The entry for this email if the hook system has already auto-processed it. */
+export async function calendarProcessedEntry(
+  email: CalendarEmail,
+): Promise<ProcessedEntry | undefined> {
+  const { processedEmails } = await readState();
+  return keysFor(email)
+    .map((key) => processedEmails[key])
+    .find((entry) => entry !== undefined);
 }
 
 /** Marks an email as processed so the hook auto-trigger won't fire again. */
 export async function markCalendarProcessed(
-  accountName: string,
-  emailId: string,
+  email: CalendarEmail,
   action: CalendarAction,
   title?: string,
 ): Promise<void> {
-  await withStateLock(async () => {
+  await withStateLock(CALENDAR_STATE_FILE, async () => {
     const state = await readState();
-    state.processedEmails[stateKey(accountName, emailId)] = {
-      processedAt: new Date().toISOString(),
-      action,
-      title,
-    };
-    await writeState(state);
+    const entry: ProcessedEntry = { processedAt: new Date().toISOString(), action, title };
+    for (const key of keysFor(email)) state.processedEmails[key] = entry;
+    await writeStateFile(CALENDAR_STATE_FILE, state);
   });
 }
 

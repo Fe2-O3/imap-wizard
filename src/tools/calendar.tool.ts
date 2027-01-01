@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { CALENDAR_ATTACHMENTS_DIR } from '../config/xdg.js';
 import { delimitUntrusted } from '../safety/untrusted-content.js';
 import type CalendarService from '../services/calendar.service.js';
+import { isCancellation, isInvitation } from '../services/calendar.service.js';
 import type ImapService from '../services/imap.service.js';
 import type LocalCalendarService from '../services/local-calendar.service.js';
 import type RemindersService from '../services/reminders.service.js';
@@ -162,16 +163,18 @@ export default function registerCalendarTools(
         let eventOrganizer: string | undefined;
         let eventAttendees: string[] = [];
         let icsUid: string | undefined;
+        let cancelled = false;
 
         const icsContents = await imapService.getCalendarParts(account, mailbox, emailId);
         if (icsContents.length > 0) {
           const events = calendarService.extractFromParts(icsContents);
-          if (events.length > 0) {
-            const ev = events[0];
+          const ev = events.find(isInvitation) ?? events[0];
+          if (ev) {
             eventStart = new Date(ev.start);
             eventEnd = new Date(ev.end);
             eventLocation = ev.location;
             icsUid = ev.uid;
+            cancelled = isCancellation(ev);
             if (ev.organizer) {
               eventOrganizer = ev.organizer.name
                 ? `${ev.organizer.name} <${ev.organizer.address}>`
@@ -295,6 +298,10 @@ export default function registerCalendarTools(
         // fields carry the email's subject, location, link and file names, so they are fenced.
         const details: Record<string, unknown> = { status: result.status };
         const fromEmail: Record<string, unknown> = { message: result.message };
+        if (cancelled) {
+          details.note =
+            'The invitation in this email is a cancellation: the organizer called this meeting off.';
+        }
         if (result.status === 'duplicate') {
           fromEmail.duplicate = result.duplicate;
           details.hint =
@@ -734,12 +741,14 @@ export default function registerCalendarTools(
         : null;
 
       // Check if already processed by hooks
-      const { isCalendarProcessed, listCalendarProcessed } = await import(
-        '../utils/calendar-state.js'
-      );
-      const alreadyProcessed = await isCalendarProcessed(account, emailId);
-      const processedList = alreadyProcessed ? await listCalendarProcessed() : [];
-      const processedEntry = processedList.find(({ key }) => key.includes(emailId));
+      const { calendarProcessedEntry } = await import('../utils/calendar-state.js');
+      const processedEntry = await calendarProcessedEntry({
+        account,
+        mailbox,
+        id: emailId,
+        messageId: email.messageId,
+      });
+      const alreadyProcessed = processedEntry !== undefined;
 
       let recommendation: string;
       if (detectedEvent && detectedReminder) {
@@ -758,7 +767,7 @@ export default function registerCalendarTools(
         subject: email.subject,
         from: email.from.address,
         date: email.date,
-        autoProcessedEntry: processedEntry?.entry ?? null,
+        autoProcessedEntry: processedEntry ?? null,
         detectedEvent,
         detectedReminder,
         conferenceDetails: conference ?? null,
