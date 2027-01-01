@@ -9,7 +9,7 @@
 [![release](https://img.shields.io/github/v/release/Fe2-O3/imap-wizard?label=release&color=8B5CF6&style=flat-square)](https://github.com/Fe2-O3/imap-wizard/releases)
 [![npm](https://img.shields.io/npm/v/imap-wizard?color=CB3837&style=flat-square&logo=npm)](https://www.npmjs.com/package/imap-wizard)
 [![License: LGPL v3](https://img.shields.io/badge/License-LGPL%20v3-blue.svg?style=flat-square)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-1851%20passing-22c55e?style=flat-square)](#development)
+[![tests](https://img.shields.io/badge/tests-2006%20passing-22c55e?style=flat-square)](#development)
 [![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13+-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 
 <a href="#quick-start">Quick start</a> ·
@@ -347,10 +347,11 @@ two accounts share a name.
 | Setting | Default | Meaning |
 |---|---|---|
 | `settings.require_approval` | `false` | You approve each send, permanent delete and new forwarding rule. [Details](#approval-step-opt-in) |
+| `settings.default_account` | not set | The account to use when your AI names none. Not needed with one account. With several and no default, it has to name one |
 | `settings.idle_exit` | `0` (off) | Seconds without a request before the stdio server exits. A backstop for clients that never close the pipe |
 | `settings.send.max_attachment_mb` | `25` | Cap on attachments per message. Known providers may lower it. An account-level `max_attachment_mb` overrides it |
 | `settings.cache.enabled` | `true` | Local header-and-flags copy (`mailboxes = ["INBOX"]`, `window_days = 90`, `max_size_mb = 500`) |
-| `settings.watcher.enabled` | `false` | IMAP IDLE watcher for new mail, with optional hooks and alerts |
+| `settings.watcher.enabled` | `false` | IMAP IDLE watcher for new mail, with optional hooks and alerts. After a restart it picks up where it stopped, for mail up to an hour old |
 | `settings.verification.enabled` | `false` | Registers `get_verification_code` |
 | `append_sent` (per account) | on, off for Gmail | File a copy of each sent message in Sent. Gmail files sent mail itself, so a second copy would appear there |
 
@@ -369,7 +370,8 @@ Set these in your client's MCP config instead of writing a file:
 
 Settings have matching variables too, for example `MCP_EMAIL_READ_ONLY=true`,
 `MCP_EMAIL_REQUIRE_APPROVAL=true`,
-`MCP_EMAIL_TOOLSET`, `MCP_EMAIL_TOOLS`, `MCP_EMAIL_RATE_LIMIT` and `MCP_EMAIL_IDLE_EXIT`. The
+`MCP_EMAIL_TOOLSET`, `MCP_EMAIL_TOOLS`, `MCP_EMAIL_RATE_LIMIT`,
+`MCP_EMAIL_DEFAULT_ACCOUNT` and `MCP_EMAIL_IDLE_EXIT`. The
 filter-rule lists are `MCP_EMAIL_SIEVE_ALLOWED_REDIRECTS` and
 `MCP_EMAIL_SIEVE_ALLOWED_PROGRAMS` (comma-separated). Yes/no variables take
 `true`/`false`, `1`/`0` or `yes`/`no`; anything else stops the server with an
@@ -728,7 +730,7 @@ request bodies. See the [CHANGELOG](CHANGELOG.md).
 pnpm install
 pnpm check             # Biome lint and format
 pnpm typecheck
-pnpm test              # unit tests (1851 across 146 files)
+pnpm test              # unit tests (2006 across 161 files)
 pnpm test:integration  # against a throwaway GreenMail server (needs Docker)
 pnpm smoke             # every tool against a real configured account
 ```
@@ -756,11 +758,22 @@ imap-wizard [command]
   list | read <id> | search <query> | mailboxes
   flag <id> | delete <id> | attach <id> <file> | reply <id> | send
   notify                    Test and diagnose desktop notifications
+  completion zsh|bash|fish  Print a Tab completion script for your shell
   help
 ```
 
-Email commands take `--account NAME` (default: the first account). Read commands
-support `--json`. `delete` asks for confirmation unless you pass `--yes`.
+Email commands take `--account NAME` (default: `settings.default_account`, or
+the first account). Read commands support `--json`. `delete` asks for
+confirmation unless you pass `--yes`.
+
+To complete commands and account names on Tab, install the package globally and
+add one line to your shell's startup file:
+
+```bash
+eval "$(imap-wizard completion zsh)"        # ~/.zshrc
+eval "$(imap-wizard completion bash)"       # ~/.bashrc
+imap-wizard completion fish | source        # ~/.config/fish/config.fish
+```
 
 </details>
 
@@ -782,14 +795,18 @@ work from upstream contributors:
 | [@Fe2-O3](https://github.com/Fe2-O3) | [GBNF-safe schemas](https://github.com/codefuturist/email-mcp/pull/74) |
 
 Ported from upstream: the [TLS servername repair](https://github.com/codefuturist/email-mcp/commit/70d4215de07920252f672923cf3cd48aad7a0189)
-and [`config validate`](https://github.com/codefuturist/email-mcp/commit/bf09dcc1f087279812fe307647bf8e52198becd8).
+[`config validate`](https://github.com/codefuturist/email-mcp/commit/bf09dcc1f087279812fe307647bf8e52198becd8),
+[shell completion](https://github.com/codefuturist/email-mcp/commit/e0c6563),
+and the watcher's [restart](https://github.com/codefuturist/email-mcp/commit/c5b095b)
+and [rejected-password](https://github.com/codefuturist/email-mcp/commit/b2dfc3c) handling.
 Thanks also to everyone who filed the upstream issues listed above.
 
 Adapted from [Mailoo](https://github.com/Bitfloo/mailoo) by Bitfloo
 (LGPL-3.0-or-later): the plain-text login guard, credential redaction in error
 text, the tool catalog baseline test, untrusted-content markers, protected
-mailboxes, the rules for safe file saving, the mailbox-lock timeout, and the
-ideas behind toolsets and `export_email`. See [NOTICE](NOTICE).
+mailboxes, the rules for safe file saving, the mailbox-lock timeout, calendar
+and reply-all fixes, and the ideas behind toolsets, `default_account` and
+`export_email`. See [NOTICE](NOTICE).
 
 ## License
 
