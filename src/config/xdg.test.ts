@@ -1,7 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-
-import { xdgBase } from './xdg.js';
+import { WATCHER_STATE_FILE, xdgBase } from './xdg.js';
 
 describe('xdgBase', () => {
   const fallback = path.join(os.homedir(), '.config');
@@ -15,4 +14,14 @@ describe('xdgBase', () => {
     expect(xdgBase('', '.config')).toBe(fallback);
     expect(xdgBase('relative/dir', '.config')).toBe(fallback);
   });
+});
+
+it('keeps watcher watermarks in the state directory', () => {
+  expect(WATCHER_STATE_FILE).toBe(
+    path.join(
+      xdgBase(process.env.XDG_STATE_HOME, '.local', 'state'),
+      'email-mcp',
+      'watcher-state.json',
+    ),
+  );
 });

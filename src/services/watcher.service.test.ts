@@ -301,6 +301,7 @@ describe('WatcherService rejected credentials', () => {
     await vi.advanceTimersByTimeAsync(999);
     expect(instances).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
     expect(instances).toHaveLength(3);
     await watcher.stop();
   });

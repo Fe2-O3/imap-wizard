@@ -13,10 +13,16 @@
 import type { ImapFlow } from 'imapflow';
 import { redactedError, sentCredentials } from '../connections/credential-redaction.js';
 import { mcpLog } from '../logging.js';
-import type { AccountConfig, EmailMeta, WatcherConfig } from '../types/index.js';
+import type { AccountConfig, WatcherConfig } from '../types/index.js';
 import { BULK_HEADER_FIELDS } from '../utils/bulk-headers.js';
 import { createImapClient, imapClientOptions } from '../utils/imap-client.js';
 import { isAuthenticationFailed } from '../utils/imap-error.js';
+import {
+  readWatermark,
+  resolveBaselineUid,
+  type Watermark,
+  writeWatermark,
+} from '../utils/watcher-state.js';
 import eventBus from './event-bus.js';
 import { messageToEmailMeta, safeDate } from './imap.service.js';
 import type OAuthService from './oauth.service.js';
@@ -229,13 +235,30 @@ export default class WatcherService {
           : {};
       const uidNext = opened.uidNext ?? 1;
       const uidValidity = opened.uidValidity?.toString();
+      const previousUidValidity = state.uidValidity;
 
       // Keep the place across reconnects so mail that arrived in the gap is
       // still seen. Start from "now" only on the first connect, or when the
       // folder was renumbered and the old place means nothing.
-      const resume =
-        state.lastSeenUid > 0 && uidValidity !== undefined && uidValidity === state.uidValidity;
-      const lastSeenUid = resume ? state.lastSeenUid : uidNext - 1;
+      let stored: Watermark | undefined;
+      if (previousUidValidity === undefined && uidValidity !== undefined) {
+        try {
+          stored = await readWatermark(state.account.name, state.folder);
+        } catch (err) {
+          await mcpLog(
+            'warning',
+            'watcher',
+            `Failed to read watcher state for ${state.account.name}/${state.folder}: ${String(err)}`,
+          );
+        }
+      }
+      const lastSeenUid = resolveBaselineUid({
+        inMemoryLastSeenUid: state.uidValidity === uidValidity ? state.lastSeenUid : 0,
+        stored,
+        uidValidity,
+        uidNext,
+      });
+      const resume = lastSeenUid < uidNext - 1;
 
       this.updateState(key, {
         client: created,
@@ -244,6 +267,16 @@ export default class WatcherService {
         uidValidity,
         backoffMs: INITIAL_BACKOFF_MS,
       });
+
+      if (
+        uidValidity &&
+        (previousUidValidity !== uidValidity ||
+          (stored !== undefined &&
+            (stored.uidValidity !== uidValidity || stored.lastSeenUid !== lastSeenUid)) ||
+          (previousUidValidity === undefined && stored === undefined))
+      ) {
+        await this.saveWatermark(state, uidValidity, lastSeenUid);
+      }
 
       // Listen for new messages
       created.on('exists', (data: { path: string; count: number; prevCount: number }) => {
@@ -361,10 +394,9 @@ export default class WatcherService {
 
     try {
       const searchRange = `${state.lastSeenUid + 1}:*`;
-      const emails: EmailMeta[] = [];
-      let maxUid = state.lastSeenUid;
       let skipped = 0;
       let unreadable = 0;
+      let handled = 0;
 
       // eslint-disable-next-line no-restricted-syntax -- need sequential async iteration
       for await (const msg of state.client.fetch(
@@ -382,23 +414,27 @@ export default class WatcherService {
         { uid: true },
       )) {
         if (msg.uid <= state.lastSeenUid) continue;
-        maxUid = Math.max(maxUid, msg.uid);
         if (options.notBefore !== undefined) {
           const arrived = safeDate((msg as { internalDate?: unknown }).internalDate);
           if (arrived && arrived.getTime() < options.notBefore) {
             skipped += 1;
+            await this.advanceWatermark(state, key, msg.uid);
             continue;
           }
         }
         try {
-          emails.push(messageToEmailMeta(msg as unknown as Record<string, unknown>));
+          const email = messageToEmailMeta(msg as unknown as Record<string, unknown>);
+          eventBus.emit('email:new', {
+            account: state.account.name,
+            mailbox: state.folder,
+            emails: [email],
+          });
+          handled += 1;
+          await this.advanceWatermark(state, key, msg.uid);
         } catch {
           unreadable += 1;
+          await this.advanceWatermark(state, key, msg.uid);
         }
-      }
-
-      if (maxUid > state.lastSeenUid) {
-        this.updateState(key, { lastSeenUid: maxUid });
       }
 
       if (skipped > 0) {
@@ -415,23 +451,35 @@ export default class WatcherService {
           `${unreadable} new message(s) in ${state.account.name}/${state.folder} could not be read and were passed over.`,
         );
       }
-
-      if (emails.length > 0) {
-        eventBus.emit('email:new', {
-          account: state.account.name,
-          mailbox: state.folder,
-          emails,
-        });
-
+      if (handled > 0) {
         await mcpLog(
           'info',
           'watcher',
-          `📬 ${emails.length} new email(s) in ${state.account.name}/${state.folder}`,
+          `📬 ${handled} new email(s) in ${state.account.name}/${state.folder}`,
         );
       }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       await mcpLog('warning', 'watcher', `Failed to fetch new emails: ${errMsg}`);
+    }
+  }
+
+  private async advanceWatermark(state: IdleState, key: string, uid: number): Promise<void> {
+    if (uid <= state.lastSeenUid) return;
+    this.updateState(key, { lastSeenUid: uid });
+    if (state.uidValidity) await this.saveWatermark(state, state.uidValidity, uid);
+  }
+
+  private async saveWatermark(state: IdleState, uidValidity: string, uid: number): Promise<void> {
+    if (!uidValidity) return;
+    try {
+      await writeWatermark(state.account.name, state.folder, uidValidity, uid);
+    } catch (err) {
+      await mcpLog(
+        'warning',
+        'watcher',
+        `Failed to save watcher state for ${state.account.name}/${state.folder}: ${String(err)}`,
+      ).catch(() => undefined);
     }
   }
 }

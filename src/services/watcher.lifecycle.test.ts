@@ -8,6 +8,8 @@
  * - one message with an unreadable Date header never stalls it.
  */
 
+import { rm } from 'node:fs/promises';
+import { WATCHER_STATE_FILE } from '../config/xdg.js';
 import type { AccountConfig, WatcherConfig } from '../types/index.js';
 import eventBus from './event-bus.js';
 import WatcherService, { CATCH_UP_WINDOW_MS } from './watcher.service.js';
@@ -119,7 +121,18 @@ function message(uid: number, extra: Record<string, unknown> = {}): Record<strin
   };
 }
 
-beforeEach(() => {
+async function flushAsyncIO(): Promise<void> {
+  for (let i = 0; i < 100; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+async function waitForUid(watcher: WatcherService, uid: number): Promise<void> {
+  for (let i = 0; i < 1_000 && watcher.getStatus()[0]?.lastSeenUid !== uid; i += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  expect(watcher.getStatus()[0]?.lastSeenUid).toBe(uid);
+}
+
+beforeEach(async () => {
   instances.length = 0;
   logs.length = 0;
   plan.lockFails = false;
@@ -127,6 +140,10 @@ beforeEach(() => {
   plan.uidValidity = 1n;
   plan.messages = [];
   vi.mocked(eventBus.emit).mockClear();
+  await Promise.all([
+    rm(WATCHER_STATE_FILE, { force: true }),
+    rm(`${WATCHER_STATE_FILE}.lock`, { force: true }),
+  ]);
 });
 
 describe('a folder the watcher cannot open', () => {
@@ -202,19 +219,17 @@ describe('reconnect', () => {
       plan.messages = [message(100), message(101), message(102)];
       instances[0].handlers.close?.();
       await vi.advanceTimersByTimeAsync(1_000);
+      await waitForUid(watcher, 102);
+      await flushAsyncIO();
 
       expect(instances).toHaveLength(2);
       expect(instances[1].fetch).toHaveBeenCalledWith('100:*', expect.anything(), { uid: true });
-      expect(eventBus.emit).toHaveBeenCalledWith(
-        'email:new',
-        expect.objectContaining({
-          emails: [
-            expect.objectContaining({ id: '100' }),
-            expect.objectContaining({ id: '101' }),
-            expect.objectContaining({ id: '102' }),
-          ],
-        }),
-      );
+      expect(
+        vi
+          .mocked(eventBus.emit)
+          .mock.calls.filter((call) => call[0] === 'email:new')
+          .map((call) => (call[1] as { emails: { id: string }[] }).emails[0]?.id),
+      ).toEqual(['100', '101', '102']);
       expect(watcher.getStatus()[0].lastSeenUid).toBe(102);
       await watcher.stop();
     } finally {
@@ -223,25 +238,23 @@ describe('reconnect', () => {
   });
 
   it('skips mail older than the catch-up window, with a log line', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const watcher = await startAndDrop();
-      plan.uidNext = 102;
-      const old = new Date(Date.now() - CATCH_UP_WINDOW_MS - 60_000);
-      plan.messages = [message(100, { internalDate: old }), message(101)];
-      instances[0].handlers.close?.();
-      await vi.advanceTimersByTimeAsync(1_000);
+    const first = await startAndDrop();
+    await first.stop();
+    plan.uidNext = 102;
+    const old = new Date(Date.now() - CATCH_UP_WINDOW_MS - 60_000);
+    plan.messages = [message(100, { internalDate: old }), message(101)];
+    const watcher = new WatcherService(config, [account()]);
+    await watcher.start();
+    await waitForUid(watcher, 101);
+    await flushAsyncIO();
 
-      const emitted = vi.mocked(eventBus.emit).mock.calls.find((c) => c[0] === 'email:new');
-      if (!emitted) throw new Error('no email:new event');
-      const { emails } = emitted[1] as { emails: { id: string }[] };
-      expect(emails.map((e) => e.id)).toEqual(['101']);
-      expect(logs.join('\n')).toMatch(/Skipped 1 message/);
-      expect(watcher.getStatus()[0].lastSeenUid).toBe(101);
-      await watcher.stop();
-    } finally {
-      vi.useRealTimers();
-    }
+    const emitted = vi.mocked(eventBus.emit).mock.calls.find((c) => c[0] === 'email:new');
+    if (!emitted) throw new Error(`no email:new event: ${logs.join(' | ')}`);
+    const { emails } = emitted[1] as { emails: { id: string }[] };
+    expect(emails.map((e) => e.id)).toEqual(['101']);
+    expect(logs.join('\n')).toMatch(/Skipped 1 message/);
+    expect(watcher.getStatus()[0].lastSeenUid).toBe(101);
+    await watcher.stop();
   });
 
   it('starts from the top again when the folder was renumbered', async () => {
@@ -252,12 +265,30 @@ describe('reconnect', () => {
       plan.uidValidity = 2n;
       instances[0].handlers.close?.();
       await vi.advanceTimersByTimeAsync(1_000);
+      await flushAsyncIO();
       expect(watcher.getStatus()[0].lastSeenUid).toBe(6);
       expect(instances[1].fetch).not.toHaveBeenCalled();
       await watcher.stop();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('catches up from the saved UID after a process restart', async () => {
+    const first = await startAndDrop();
+    await first.stop();
+    plan.uidNext = 102;
+    plan.messages = [message(100), message(101)];
+
+    const restarted = new WatcherService(config, [account()]);
+    await restarted.start();
+
+    expect(instances[1].fetch).toHaveBeenCalledWith('100:*', expect.anything(), { uid: true });
+    expect(
+      vi.mocked(eventBus.emit).mock.calls.filter((call) => call[0] === 'email:new'),
+    ).toHaveLength(2);
+    expect(restarted.getStatus()[0].lastSeenUid).toBe(101);
+    await restarted.stop();
   });
 });
 
@@ -275,15 +306,15 @@ describe('a message with a Date header that is not a date', () => {
     instances[0].handlers.exists?.({ path: 'INBOX', count: 2, prevCount: 0 });
     await vi.waitFor(() => expect(eventBus.emit).toHaveBeenCalled());
 
-    expect(eventBus.emit).toHaveBeenCalledWith(
-      'email:new',
-      expect.objectContaining({
-        emails: [
-          expect.objectContaining({ id: '100', date: 'date unknown' }),
-          expect.objectContaining({ id: '101' }),
-        ],
-      }),
-    );
+    expect(
+      vi
+        .mocked(eventBus.emit)
+        .mock.calls.filter((call) => call[0] === 'email:new')
+        .map((call) => (call[1] as { emails: { id: string; date?: string }[] }).emails[0]),
+    ).toEqual([
+      expect.objectContaining({ id: '100', date: 'date unknown' }),
+      expect.objectContaining({ id: '101' }),
+    ]);
     expect(watcher.getStatus()[0].lastSeenUid).toBe(101);
     await watcher.stop();
   });
