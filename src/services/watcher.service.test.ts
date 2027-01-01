@@ -1,13 +1,15 @@
+import { mcpLog } from '../logging.js';
 import type { AccountConfig, WatcherConfig } from '../types/index.js';
 import eventBus from './event-bus.js';
 import WatcherService from './watcher.service.js';
 
 // Track constructed clients so tests can drive their event handlers.
-const { instances } = vi.hoisted(() => ({
+const { instances, connectImpl } = vi.hoisted(() => ({
   instances: [] as {
     handlers: Record<string, (data: unknown) => void>;
     fetch: ReturnType<typeof vi.fn>;
   }[],
+  connectImpl: { fn: async (): Promise<void> => undefined },
 }));
 
 // Mock imapflow module
@@ -16,7 +18,7 @@ vi.mock('imapflow', () => {
     usable = true;
     mailbox = { uidNext: 100 };
     handlers: Record<string, (data: unknown) => void> = {};
-    connect = vi.fn().mockResolvedValue(undefined);
+    connect = vi.fn(() => connectImpl.fn());
     logout = vi.fn().mockResolvedValue(undefined);
     getMailboxLock = vi.fn().mockResolvedValue({ release: vi.fn() });
     fetch = vi.fn().mockImplementation(() => (async function* empty() {})());
@@ -209,6 +211,97 @@ describe('WatcherService', () => {
     await watcher.start();
     const status = watcher.getStatus();
     expect(status).toHaveLength(2);
+    await watcher.stop();
+  });
+});
+
+describe('WatcherService rejected credentials', () => {
+  const config: WatcherConfig = { enabled: true, folders: ['INBOX'], idleTimeout: 1740 };
+
+  beforeEach(() => {
+    instances.length = 0;
+    connectImpl.fn = async () => undefined;
+    vi.mocked(mcpLog).mockClear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    connectImpl.fn = async () => undefined;
+    vi.useRealTimers();
+  });
+
+  it('waits 15 minutes for a wrapped authentication rejection and logs a safe account remedy', async () => {
+    connectImpl.fn = async () => {
+      throw new Error('outer connect error', {
+        cause: Object.assign(new Error('Login failed password-secret'), {
+          authenticationFailed: true,
+        }),
+      });
+    };
+    const watcher = new WatcherService(config, [testAccount]);
+    await watcher.start();
+
+    const errors = vi.mocked(mcpLog).mock.calls.filter(([level]) => level === 'error');
+    expect(errors).toHaveLength(1);
+    expect(String(errors[0]?.[2])).toContain('test');
+    expect(String(errors[0]?.[2])).toContain('imap-wizard account edit test');
+    expect(String(errors[0]?.[2])).toContain('password needs updating');
+    expect(String(errors[0]?.[2])).not.toContain('password-secret');
+
+    await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
+    expect(instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(instances).toHaveLength(2);
+    await watcher.stop();
+  });
+
+  it('keeps server unavailable failures on the short backoff', async () => {
+    connectImpl.fn = async () => {
+      throw Object.assign(new Error('server unavailable'), { code: 'ECONNREFUSED' });
+    };
+    const watcher = new WatcherService(config, [testAccount]);
+    await watcher.start();
+
+    await vi.advanceTimersByTimeAsync(999);
+    expect(instances).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(instances).toHaveLength(2);
+    await watcher.stop();
+  });
+
+  it('cancels the rejected credential wait on stop', async () => {
+    connectImpl.fn = async () => {
+      throw Object.assign(new Error('login refused'), { authenticationFailed: true });
+    };
+    const watcher = new WatcherService(config, [testAccount]);
+    await watcher.start();
+    await watcher.stop();
+
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(instances).toHaveLength(1);
+  });
+
+  it('returns to the short backoff after a good login', async () => {
+    let attempts = 0;
+    connectImpl.fn = async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw Object.assign(new Error('login refused'), { authenticationFailed: true });
+      }
+      if (attempts === 3) {
+        throw Object.assign(new Error('temporary failure'), { code: 'ECONNREFUSED' });
+      }
+    };
+    const watcher = new WatcherService(config, [testAccount]);
+    await watcher.start();
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    expect(instances).toHaveLength(2);
+
+    instances[1]?.handlers.close?.({});
+    await vi.advanceTimersByTimeAsync(999);
+    expect(instances).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(instances).toHaveLength(3);
     await watcher.stop();
   });
 });

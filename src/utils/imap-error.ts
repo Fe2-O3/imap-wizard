@@ -68,6 +68,17 @@ const IMAPFLOW_CONNECTIVITY_CODES = new Set([
   'ClosedAfterConnectText',
 ]);
 
+/** Whether an error or one of its causes explicitly says authentication failed. */
+export function isAuthenticationFailed(err: unknown): boolean {
+  let current: unknown = err;
+  // Bound the walk so malformed or cyclic causes cannot hang the caller.
+  for (let depth = 0; depth < 8 && current && typeof current === 'object'; depth += 1) {
+    if ((current as { authenticationFailed?: unknown }).authenticationFailed === true) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 /**
  * Whether an error means the server was unreachable, walking `cause` chains.
  *

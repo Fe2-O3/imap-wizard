@@ -16,6 +16,7 @@ import { mcpLog } from '../logging.js';
 import type { AccountConfig, EmailMeta, WatcherConfig } from '../types/index.js';
 import { BULK_HEADER_FIELDS } from '../utils/bulk-headers.js';
 import { createImapClient, imapClientOptions } from '../utils/imap-client.js';
+import { isAuthenticationFailed } from '../utils/imap-error.js';
 import eventBus from './event-bus.js';
 import { messageToEmailMeta, safeDate } from './imap.service.js';
 import type OAuthService from './oauth.service.js';
@@ -52,6 +53,7 @@ export interface WatcherStatus {
 
 const MAX_BACKOFF_MS = 60_000;
 const INITIAL_BACKOFF_MS = 1_000;
+const AUTH_FAILURE_BACKOFF_MS = 15 * 60_000;
 
 /**
  * After a reconnect, mail that arrived while the watcher was away is handled
@@ -292,6 +294,16 @@ export default class WatcherService {
         if (state.client === client) this.updateState(key, { lock: null, client: null });
         closeQuietly(client);
       }
+      if (isAuthenticationFailed(err)) {
+        await mcpLog(
+          'error',
+          'watcher',
+          `Login rejected for account ${state.account.name}; password needs updating. Run: ` +
+            `imap-wizard account edit ${state.account.name}. Next attempt in 15 minutes.`,
+        );
+        if (live()) this.scheduleReconnect(key, AUTH_FAILURE_BACKOFF_MS);
+        return;
+      }
       const errMsg = redactedError(err, sentCredentials(state.account)).message;
       await mcpLog(
         'warning',
@@ -302,11 +314,11 @@ export default class WatcherService {
     }
   }
 
-  private scheduleReconnect(key: string): void {
+  private scheduleReconnect(key: string, delayMs?: number): void {
     const state = this.idleStates.get(key);
     if (!state || state.stopped) return;
 
-    const { backoffMs } = state;
+    const backoffMs = delayMs ?? state.backoffMs;
     mcpLog(
       'info',
       'watcher',
@@ -314,7 +326,9 @@ export default class WatcherService {
     ).catch(() => {});
 
     const timer = setTimeout(() => {
-      this.updateState(key, { backoffMs: Math.min(backoffMs * 2, MAX_BACKOFF_MS) });
+      if (delayMs === undefined) {
+        this.updateState(key, { backoffMs: Math.min(backoffMs * 2, MAX_BACKOFF_MS) });
+      }
       this.connectIdle(key).catch(() => {});
     }, backoffMs);
 
