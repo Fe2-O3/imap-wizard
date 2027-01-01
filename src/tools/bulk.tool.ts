@@ -26,7 +26,9 @@ export default function registerBulkTools(
       title: 'Bulk action',
       description: `Batch operation on multiple emails by UID list. Supports ${actions.join(', ')}. Max 100 IDs per call. Returns success/failure counts.`,
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         mailbox: z.string().default('INBOX').describe('Source mailbox containing the emails'),
         action: z
           .enum(actions as [(typeof ACTIONS)[number], ...(typeof ACTIONS)[number][]])

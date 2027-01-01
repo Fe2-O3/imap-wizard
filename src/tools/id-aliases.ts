@@ -83,3 +83,69 @@ export function acceptIdAliases(server: McpServer): McpServer {
     },
   });
 }
+
+/**
+ * Makes account names optional for tools that require one today, resolving the
+ * configured default or the sole account before the tool handler runs.
+ */
+export function acceptDefaultAccount(
+  server: McpServer,
+  getAccountNames: () => string[],
+  defaultAccount?: string,
+): McpServer {
+  return new Proxy(server, {
+    get(target, prop) {
+      if (prop === 'registerTool') {
+        return (name: string, config: { inputSchema?: unknown }, ...rest: unknown[]) => {
+          const schema = config?.inputSchema;
+          if (!(schema instanceof z.ZodObject)) {
+            return (target.registerTool as (...args: unknown[]) => unknown)(name, config, ...rest);
+          }
+          const accountSchema = schema.shape.account;
+          const description = accountSchema?.description;
+          const usesDefault =
+            accountSchema instanceof z.ZodString &&
+            typeof description === 'string' &&
+            description.includes('Omit to use the default');
+          const wrapped = usesDefault
+            ? {
+                ...config,
+                inputSchema: z.preprocess(
+                  (args) => {
+                    if (args === null || typeof args !== 'object' || Array.isArray(args))
+                      return args;
+                    const input = args as Record<string, unknown>;
+                    const names = getAccountNames();
+                    if (typeof input.account === 'string' && input.account.trim()) {
+                      const requested = input.account.trim();
+                      if (!names.includes(requested)) {
+                        throw new Error(
+                          `Account "${requested}" not found. Available accounts: ${names.join(', ') || 'none'}`,
+                        );
+                      }
+                      return { ...input, account: requested };
+                    }
+                    const configured = defaultAccount?.trim();
+                    if (configured) {
+                      if (names.includes(configured)) return { ...input, account: configured };
+                      throw new Error(
+                        `Default account "${configured}" not found. Available accounts: ${names.join(', ') || 'none'}`,
+                      );
+                    }
+                    if (names.length === 1) return { ...input, account: names[0] };
+                    throw new Error(
+                      `Account is required when there are multiple accounts. Available accounts: ${names.join(', ') || 'none'}`,
+                    );
+                  },
+                  schema.extend({ account: accountSchema.optional() }),
+                ),
+              }
+            : config;
+          return (target.registerTool as (...args: unknown[]) => unknown)(name, wrapped, ...rest);
+        };
+      }
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}

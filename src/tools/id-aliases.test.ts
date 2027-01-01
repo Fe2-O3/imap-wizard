@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import createServer from '../server.js';
 import type ImapService from '../services/imap.service.js';
-import { acceptIdAliases, normalizeIdArguments } from './id-aliases.js';
+import { acceptDefaultAccount, acceptIdAliases, normalizeIdArguments } from './id-aliases.js';
 import { resolveThreadMessageId } from './thread.tool.js';
 
 describe('normalizeIdArguments', () => {
@@ -105,6 +105,68 @@ describe('acceptIdAliases', () => {
     const { client, seen } = await serverWith();
     const result = await client.callTool({ name: 'get_email', arguments: { account: 'a' } });
     expect(result.isError).toBe(true);
+    expect(seen).toEqual([]);
+    await client.close();
+  });
+});
+
+describe('acceptDefaultAccount', () => {
+  async function setup(names: string[], defaultAccount?: string) {
+    const seen: unknown[] = [];
+    const server = createServer();
+    acceptDefaultAccount(server, () => names, defaultAccount).registerTool(
+      'required_account',
+      {
+        inputSchema: z.object({
+          account: z.string().describe('Account name. Omit to use the default or only account.'),
+        }),
+      },
+      async (args) => {
+        seen.push(args);
+        return { content: [{ type: 'text' as const, text: 'ok' }] };
+      },
+    );
+    const client = new Client({ name: 'default-account-test', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([
+      client.connect(clientTransport as never),
+      server.connect(serverTransport as never),
+    ]);
+    return { client, seen };
+  }
+
+  it('publishes account as optional and fills the only account before the handler', async () => {
+    const { client, seen } = await setup(['personal']);
+    const [tool] = (await client.listTools()).tools;
+    expect(tool?.inputSchema.required).toBeUndefined();
+    const result = await client.callTool({ name: 'required_account', arguments: {} });
+    expect(result.isError).toBeFalsy();
+    expect(seen).toEqual([{ account: 'personal' }]);
+    await client.close();
+  });
+
+  it('uses a configured account and refuses to guess with several accounts', async () => {
+    const configured = await setup(['personal', 'work'], 'work');
+    await configured.client.callTool({ name: 'required_account', arguments: {} });
+    expect(configured.seen).toEqual([{ account: 'work' }]);
+    await configured.client.close();
+
+    const ambiguous = await setup(['personal', 'work']);
+    const result = await ambiguous.client.callTool({ name: 'required_account', arguments: {} });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).toContain('personal, work');
+    expect(ambiguous.seen).toEqual([]);
+    await ambiguous.client.close();
+  });
+
+  it('rejects unknown names without using the configured default', async () => {
+    const { client, seen } = await setup(['personal', 'work'], 'personal');
+    const result = await client.callTool({
+      name: 'required_account',
+      arguments: { account: 'missing' },
+    });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).toContain('personal, work');
     expect(seen).toEqual([]);
     await client.close();
   });

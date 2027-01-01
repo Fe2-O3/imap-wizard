@@ -87,7 +87,9 @@ export default function registerEmailsTools(
         'ProtonMail note: labels are represented as IMAP folders — use list_labels to discover them, ' +
         'then list_emails with mailbox="Labels/X" to find labeled emails.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         mailbox: z.string().default('INBOX').describe('Mailbox path (default: INBOX)'),
         page: z.coerce.number().int().min(1).default(1).describe('Page number'),
         pageSize: z.coerce.number().int().min(1).max(100).default(20).describe('Results per page'),
@@ -200,7 +202,9 @@ export default function registerEmailsTools(
         'A Bulk: line appears for list or machine-generated mail (📰 newsletter / 🤖 automated), ' +
         'derived from RFC headers, with the unsubscribe URI when the sender offers one.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID from list_emails or search_emails'),
         mailbox: z.string().default('INBOX').describe('Mailbox path (default: INBOX)'),
         format: z
@@ -337,7 +341,9 @@ export default function registerEmailsTools(
         `Each body is cut at ${DEFAULT_BATCH_BODY_CHARS} characters unless you set maxLength; use get_email to read the rest of one. ` +
         'Each message carries the same 📰 newsletter / 🤖 automated marker as get_email.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         ids: z
           .array(z.string())
           .min(1)
@@ -458,7 +464,9 @@ export default function registerEmailsTools(
         'Also useful to confirm the result of a mark_email call. ' +
         'Does NOT mark the email as seen.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID from list_emails or search_emails'),
         mailbox: z.string().default('INBOX').describe('Mailbox path (default: INBOX)'),
       }),
@@ -533,7 +541,9 @@ export default function registerEmailsTools(
         'A query or at least one filter is required; use list_emails to browse a mailbox. ' +
         'Results carry the same 📰 newsletter / 🤖 automated markers as list_emails.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         query: z
           .string()
           .optional()

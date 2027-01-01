@@ -23,7 +23,9 @@ import { describeFindings } from '../services/sieve-scan.js';
 import { sanitizeInline } from '../utils/sanitize-text.js';
 import { dryRunParam } from './schema-helpers.js';
 
-const accountParam = z.string().describe('Account name from list_accounts');
+const accountParam = z
+  .string()
+  .describe('Account name from list_accounts. Omit to use the default or only account.');
 const nameParam = z.string().min(1).describe('Script name from sieve_list_scripts');
 
 type TextResult = { isError?: boolean; content: { type: 'text'; text: string }[] };

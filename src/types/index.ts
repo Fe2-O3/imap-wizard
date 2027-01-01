@@ -213,6 +213,8 @@ export type ToolGroup =
 export interface AppConfig {
   settings: {
     rateLimit: number;
+    /** Account used when a required tool account is omitted. */
+    defaultAccount?: string;
     send: {
       maxAttachmentMb: number;
     };

@@ -63,7 +63,9 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
         'Pass emailId (the ID from list_emails or search_emails) for any message of the thread; message_id (the Message-ID header) works too. ' +
         'Each message carries a Bulk line when it is list or machine-generated mail.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z
           .string()
           .optional()

@@ -271,6 +271,8 @@ export const ToolGroupSchema = z.enum([
 
 export const SettingsSchema = z.object({
   rate_limit: z.number().int().min(1).default(10),
+  /** Account used when a tool needs one and the caller leaves it out. */
+  default_account: z.string().min(1).optional(),
   send: z
     .object({
       /** Maximum base64-encoded attachment bytes per outbound message, in MB. */
@@ -341,6 +343,7 @@ export const AppConfigFileSchema = z.object({
   settings: SettingsSchema.default(
     (): z.infer<typeof SettingsSchema> => ({
       rate_limit: 10,
+      default_account: undefined,
       send: { max_attachment_mb: 25 },
       idle_exit: 0,
       read_only: false,

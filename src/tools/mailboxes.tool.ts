@@ -16,7 +16,9 @@ export default function registerMailboxesTools(server: McpServer, imapService: I
       description:
         'List all mailbox folders for an account with unread counts and special-use flags. Use list_accounts first to get the account name.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
       }),
       outputSchema: mailboxListOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false },

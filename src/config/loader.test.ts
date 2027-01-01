@@ -43,6 +43,7 @@ describe('Config Loader', () => {
       'MCP_EMAIL_READ_ONLY',
       'MCP_EMAIL_TOOLSET',
       'MCP_EMAIL_ACCOUNT_NAME',
+      'MCP_EMAIL_DEFAULT_ACCOUNT',
     ]) {
       savedEnv[key] = process.env[key];
       delete process.env[key];
@@ -153,6 +154,19 @@ read_only = true
       expect(config.settings.send.maxAttachmentMb).toBe(12);
       expect(config.accounts[0].maxAttachmentMb).toBe(40);
     });
+  });
+
+  it('loads MCP_EMAIL_DEFAULT_ACCOUNT for an environment-only setup', async () => {
+    process.env.MCP_EMAIL_ADDRESS = 'test@example.com';
+    process.env.MCP_EMAIL_PASSWORD = 'secret';
+    process.env.MCP_EMAIL_IMAP_HOST = 'imap.example.com';
+    process.env.MCP_EMAIL_SMTP_HOST = 'smtp.example.com';
+    process.env.MCP_EMAIL_DEFAULT_ACCOUNT = 'mail';
+    process.env.MCP_EMAIL_ACCOUNT_NAME = 'mail';
+
+    const config = await loadConfig(path.join(tmpDir, 'missing.toml'));
+
+    expect(config.settings.defaultAccount).toBe('mail');
   });
 
   // -------------------------------------------------------------------------

@@ -139,6 +139,18 @@ describe('findUnknownKeys', () => {
 });
 
 describe('findConsistencyIssues', () => {
+  it('reports a default account that is not configured', () => {
+    const raw = fullRaw((config) => {
+      config.settings.default_account = 'missing';
+    });
+    expect(findConsistencyIssues(raw)).toContainEqual(
+      expect.objectContaining({
+        severity: 'error',
+        message: expect.stringContaining('default_account "missing"'),
+      }),
+    );
+  });
+
   it('returns nothing for a coherent config', () => {
     const raw = fullRaw((r) => {
       r.settings.watcher.enabled = true;

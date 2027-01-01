@@ -29,7 +29,9 @@ export default function registerManageTools(
         'The sourceMailbox must be a real folder, not a virtual one like "All Mail". ' +
         'Use find_email_folder first if the email was discovered in a virtual folder.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID to move (from list_emails)'),
         sourceMailbox: z.string().describe('Current mailbox (e.g., INBOX)'),
         destinationMailbox: z
@@ -100,7 +102,9 @@ export default function registerManageTools(
         'Delete an email. By default moves to Trash. Set permanent=true for permanent deletion (⚠️ irreversible). ' +
         'The mailbox must be a real folder. Use find_email_folder first if the email was found in a virtual folder.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID to delete (from list_emails)'),
         mailbox: z.string().default('INBOX').describe('Mailbox containing the email'),
         permanent: z.boolean().default(false).describe('⚠️ Permanently delete (skip Trash)'),
@@ -173,7 +177,9 @@ export default function registerManageTools(
       description:
         'Change email flags — mark as read/unread, flag/unflag. Idempotent: marking an already-read email as read is a no-op.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         id: z.string().describe('Email ID (UID) from list_emails or search_emails'),
         mailbox: z.string().default('INBOX').describe('Mailbox containing the email'),
         action: z

@@ -88,7 +88,9 @@ export function registerTemplateWriteTools(
       description:
         'Apply an email template with variable substitution. Use action "preview" to see the result, "draft" to save as draft, or "send" to send immediately.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         template: z.string().describe('Template name from list_templates'),
         variables: z
           .record(z.string(), z.string())

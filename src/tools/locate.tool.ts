@@ -25,7 +25,9 @@ export default function registerLocateTools(server: McpServer, imapService: Imap
         'the UID returned here with that folder, not the original emailId. On a label-based server ' +
         'a message may also sit in other folders.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID (UID) from list_emails'),
         sourceMailbox: z
           .string()

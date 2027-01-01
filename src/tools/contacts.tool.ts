@@ -16,7 +16,9 @@ export default function registerContactsTools(server: McpServer, imapService: Im
       description:
         'Extract unique contacts from recent email headers. Returns contacts sorted by frequency (most frequent first). Useful for finding frequent correspondents or building an address book.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         mailbox: z.string().optional().describe('Mailbox to scan (default: INBOX)'),
         limit: z.coerce
           .number()

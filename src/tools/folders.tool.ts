@@ -20,7 +20,9 @@ export default function registerFolderTools(server: McpServer, imapService: Imap
       description:
         "Create a new mailbox (folder). Use '/' as separator for nested folders (e.g., 'Work/Projects'). Use list_mailboxes to see existing folders.",
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         path: z
           .string()
           .min(1)
@@ -70,7 +72,9 @@ export default function registerFolderTools(server: McpServer, imapService: Imap
       description:
         'Rename an existing mailbox (folder). Use list_mailboxes to see current folder paths.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         path: z.string().min(1).describe('Current folder path'),
         new_path: z.string().min(1).describe('New folder path'),
         dryRun: dryRunParam,
@@ -125,7 +129,9 @@ export default function registerFolderTools(server: McpServer, imapService: Imap
       description:
         '⚠️ DESTRUCTIVE: Permanently delete an empty mailbox. A folder that still holds mail or has subfolders is refused with its message count: move the mail out first (delete_email moves to Trash). Special-use folders and their parents are refused. Use list_mailboxes to verify the folder path.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         path: z
           .string()
           .min(1)

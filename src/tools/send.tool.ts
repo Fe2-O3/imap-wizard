@@ -34,7 +34,9 @@ export default function registerSendTools(
       title: 'Send email',
       description: 'Send a new email. Supports plain text or HTML body, CC, and BCC.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         to: z
           .array(z.email({ pattern: z.regexes.html5Email }))
           .min(1)
@@ -136,7 +138,9 @@ export default function registerSendTools(
         'Reply to an email with proper threading (In-Reply-To & References headers). Use get_email first to read the original. ' +
         'The original is quoted below the reply unless quoteOriginal=false.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID to reply to (from list_emails or get_email)'),
         mailbox: z.string().default('INBOX').describe('Mailbox where the original email is'),
         body: z.string().max(MAX_EMAIL_BODY_LENGTH).describe('Reply body content'),
@@ -231,7 +235,9 @@ export default function registerSendTools(
       description:
         'Forward an email to new recipients with optional additional message. Original email is quoted below.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID to forward (from list_emails or get_email)'),
         mailbox: z.string().default('INBOX').describe('Mailbox where the original email is'),
         to: z

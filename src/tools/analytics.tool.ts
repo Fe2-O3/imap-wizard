@@ -18,7 +18,7 @@ export default function registerAnalyticsTools(server: McpServer, imapService: I
       description:
         'Get email statistics and analytics for a mailbox. Shows volume, top senders, daily trends, and read/flagged counts.',
       inputSchema: z.object({
-        account: z.string().describe('Account name'),
+        account: z.string().describe('Account name. Omit to use the default or only account.'),
         period: z
           .enum(['day', 'week', 'month'])
           .default('week')

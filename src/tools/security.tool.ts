@@ -22,7 +22,9 @@ export default function registerSecurityTools(server: McpServer, imapService: Im
         'as none, never as pass. Only the top Authentication-Results header and headers from ' +
         "the account's own mail host count; others are shown as unverified text.",
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID from list_emails or search_emails'),
         mailbox: z.string().default('INBOX').describe('Mailbox where the email is'),
       }),

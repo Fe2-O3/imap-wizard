@@ -51,7 +51,7 @@ export default function registerCalendarTools(
       description:
         'Extract calendar events (ICS/iCalendar) from an email. Returns structured event data including time, location, attendees, and status.',
       inputSchema: z.object({
-        account: z.string().describe('Account name'),
+        account: z.string().describe('Account name. Omit to use the default or only account.'),
         email_id: z.string().describe('Email UID'),
         mailbox: z.string().default('INBOX').describe('Mailbox path (default: INBOX)'),
       }),
@@ -121,7 +121,7 @@ export default function registerCalendarTools(
           'Returns one of: added | cancelled | timed_out | no_display.',
         ].join(' '),
         inputSchema: z.object({
-          account: z.string().describe('Account name'),
+          account: z.string().describe('Account name. Omit to use the default or only account.'),
           email_id: z.string().describe('Email UID'),
           mailbox: z.string().default('INBOX').describe('Mailbox path (default: INBOX)'),
           calendar_name: z
@@ -597,7 +597,9 @@ export default function registerCalendarTools(
           'Use analyze_email_for_scheduling first to let the AI decide if a reminder is appropriate.',
         ].join(' '),
         inputSchema: z.object({
-          account: z.string().describe('Email account name'),
+          account: z
+            .string()
+            .describe('Email account name. Omit to use the default or only account.'),
           email_id: z.string().describe('Email ID from list_emails_metadata'),
           mailbox: z.string().default('INBOX').describe('Mailbox containing the email'),
           title: z.string().optional().describe('Reminder title (defaults to email subject)'),
@@ -678,7 +680,9 @@ export default function registerCalendarTools(
         'Use this as the first step before creating any scheduling resource.',
       ].join(' '),
       inputSchema: z.object({
-        account: z.string().describe('Email account name'),
+        account: z
+          .string()
+          .describe('Email account name. Omit to use the default or only account.'),
         email_id: z.string().describe('Email ID from list_emails_metadata'),
         mailbox: z.string().default('INBOX').describe('Mailbox containing the email'),
       }),

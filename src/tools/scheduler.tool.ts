@@ -30,7 +30,9 @@ export default function registerSchedulerTools(
       description:
         'Schedule an email to be sent at a specific time in the future. The email is queued locally and sent automatically when the time arrives.',
       inputSchema: z.object({
-        account: z.string().describe('Account name to send from'),
+        account: z
+          .string()
+          .describe('Account name to send from. Omit to use the default or only account.'),
         to: z
           .array(z.email({ pattern: z.regexes.html5Email }))
           .min(1)

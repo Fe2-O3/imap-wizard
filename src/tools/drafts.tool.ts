@@ -35,7 +35,9 @@ export default function registerDraftTools(
       description:
         'Save an email draft to the Drafts folder. Compose over time, then use send_draft to send it. Use list_emails with the Drafts mailbox to see saved drafts.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         to: z
           .array(z.email({ pattern: z.regexes.html5Email }))
           .default([])
@@ -115,7 +117,9 @@ export default function registerDraftTools(
       description:
         "Send an existing draft email, then move it to Trash. Only a message in the account's Drafts folder that is marked as a draft is sent; anything else is refused. Use list_emails with the Drafts mailbox to find draft IDs.",
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         id: z.number().int().describe('Draft email UID (from list_emails on Drafts mailbox)'),
         mailbox: z.string().optional().describe('Drafts folder path (auto-detected if omitted)'),
         allow_duplicate: z

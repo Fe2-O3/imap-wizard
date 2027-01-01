@@ -28,7 +28,9 @@ export default function registerLabelTools(server: McpServer, imapService: ImapS
         'ProtonMail note: labels are represented as IMAP folders under the Labels/ prefix. ' +
         'Use list_emails with mailbox="Labels/<name>" to find emails tagged with a ProtonMail label.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
       }),
       annotations: { readOnlyHint: true },
     },
@@ -77,7 +79,9 @@ export default function registerLabelTools(server: McpServer, imapService: ImapS
         'For ProtonMail, this copies the email into the corresponding Labels/<name> folder. ' +
         'For Gmail and standard IMAP, this sets a keyword flag on the message.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID (UID) from list_emails'),
         mailbox: z.string().describe('Mailbox containing the email (must be a real folder)'),
         label: z.string().describe('Label name to add (e.g., "Important", "Project-X")'),
@@ -116,7 +120,9 @@ export default function registerLabelTools(server: McpServer, imapService: ImapS
         'Remove a label from an email. For ProtonMail, this removes the email from the label folder. ' +
         'For Gmail and standard IMAP, this removes a keyword flag.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID (UID) from list_emails'),
         mailbox: z.string().describe('Mailbox containing the email (must be a real folder)'),
         label: z.string().describe('Label name to remove'),
@@ -158,7 +164,9 @@ export default function registerLabelTools(server: McpServer, imapService: ImapS
         'Create a new label. For ProtonMail, creates a folder under Labels/. ' +
         'For standard IMAP keywords, labels are auto-created on first use — this is a no-op.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         name: z
           .string()
           .describe(
@@ -197,7 +205,9 @@ export default function registerLabelTools(server: McpServer, imapService: ImapS
         'Delete a label. For ProtonMail, deletes the label folder. ' +
         'For standard IMAP keywords, labels cannot be deleted server-wide — use remove_label on individual emails.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         name: z.string().describe('Label name to delete'),
         dryRun: dryRunParam,
       }),

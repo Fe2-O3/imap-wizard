@@ -39,7 +39,9 @@ export default function registerExportTools(server: McpServer, imapService: Imap
         'Use savePath (absolute path or ~/..., a file or an existing directory) to write the .eml to disk, up to 50MB; ' +
         'it returns path + size + sha256 and refuses to overwrite an existing file.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         emailId: z.string().describe('Email ID (UID) from list_emails or get_email'),
         mailbox: z.string().default('INBOX').describe('Mailbox containing the email'),
         savePath: z

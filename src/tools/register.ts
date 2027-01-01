@@ -42,6 +42,7 @@ import registerEmailsTools from './emails.tool.js';
 import registerExportTools from './export.tool.js';
 import registerFolderTools from './folders.tool.js';
 import registerHealthTools from './health.tool.js';
+import { acceptDefaultAccount } from './id-aliases.js';
 import registerLabelTools from './label.tool.js';
 import { registerLocalRulesReadTools, registerLocalRulesWriteTools } from './local-rules.tool.js';
 import registerLocateTools from './locate.tool.js';
@@ -74,7 +75,11 @@ export default function registerAllTools(
 ): void {
   const { readOnly, toolset, tools } = config.settings;
   // Tools outside the configured toolset (or tool groups) are skipped at registration.
-  const server = restrictToToolset(fullServer, toolset, tools);
+  const server = acceptDefaultAccount(
+    restrictToToolset(fullServer, toolset, tools),
+    () => connections.getAccountNames(),
+    config.settings.defaultAccount,
+  );
   // The forwarding allowlist is read from config.toml each time it is needed. No
   // tool receives a way to change it, and nothing below writes config.toml.
   const sieveManager = new SieveManager({
@@ -116,7 +121,15 @@ export default function registerAllTools(
   if (codesAllowed(tools, config.settings.verification.enabled)) {
     // Explicit opt-in: the "codes" box, or [settings.verification] when no box
     // list is set. Registered past the toolset filter, which never lists it.
-    registerVerificationTool(fullServer, imapService, config);
+    registerVerificationTool(
+      acceptDefaultAccount(
+        fullServer,
+        () => connections.getAccountNames(),
+        config.settings.defaultAccount,
+      ),
+      imapService,
+      config,
+    );
   }
 
   // Write tools — skipped in read-only mode

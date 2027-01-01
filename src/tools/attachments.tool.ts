@@ -26,7 +26,9 @@ export default function registerAttachmentTools(server: McpServer, imapService: 
         'If two attachments share a name, say which one with occurrence (1 for the first, 2 for the second). ' +
         'Warning: downloading many large attachments without savePath will flood the model context.',
       inputSchema: z.object({
-        account: z.string().describe('Account name from list_accounts'),
+        account: z
+          .string()
+          .describe('Account name from list_accounts. Omit to use the default or only account.'),
         id: z.string().describe('Email ID (UID) from list_emails or get_email'),
         mailbox: z.string().default('INBOX').describe('Mailbox containing the email'),
         filename: z.string().describe('Exact attachment filename (from get_email metadata)'),
