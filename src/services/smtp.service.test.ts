@@ -1,5 +1,6 @@
 import type { IConnectionManager } from '../connections/types.js';
 import type RateLimiter from '../safety/rate-limiter.js';
+import type { Email } from '../types/index.js';
 import type ImapService from './imap.service.js';
 import SmtpService from './smtp.service.js';
 
@@ -125,6 +126,82 @@ describe('SmtpService', () => {
       expect(call.html).toBe('<h1>Hello</h1>');
       // An HTML send also carries a text alternative (ported from upstream 88c32bc).
       expect(call.text).toBe('Hello');
+    });
+  });
+
+  describe('replyToEmail reply-all recipients', () => {
+    function email(from: string, to: string[], cc: string[], messageId: string): Email {
+      return {
+        id: '1',
+        from: { address: from },
+        to: to.map((address) => ({ address })),
+        cc: cc.map((address) => ({ address })),
+        subject: 'Hello',
+        messageId,
+        references: [],
+        attachments: [],
+        headers: {},
+        date: '2026-10-01T08:00:00.000Z',
+        seen: true,
+        flagged: false,
+        answered: false,
+        hasAttachments: false,
+        labels: [],
+      };
+    }
+
+    async function replyAll(email: Email) {
+      const imap = { getEmail: vi.fn().mockResolvedValue(email) } as unknown as ImapService;
+      service = new SmtpService(connections, rateLimiter, imap);
+      await service.replyToEmail('test', {
+        emailId: '1',
+        body: 'Thanks',
+        replyAll: true,
+        quoteOriginal: false,
+      });
+      return transport.sendMail.mock.calls.at(-1)?.[0];
+    }
+
+    it('omits our address in any case from To and Cc', async () => {
+      const mail = await replyAll(
+        email(
+          'sender@example.net',
+          ['TEST@example.com', 'friend@example.net'],
+          ['test@EXAMPLE.com', 'other@example.net'],
+          '<one@example.net>',
+        ),
+      );
+
+      expect(mail?.to).toBe('sender@example.net, friend@example.net');
+      expect(mail?.cc).toBe('other@example.net');
+    });
+
+    it('sends a person once when they appear as the reply target, in To, and in Cc', async () => {
+      const mail = await replyAll(
+        email(
+          'Friend@Example.net',
+          ['friend@example.NET', 'another@example.net'],
+          ['ANOTHER@example.net', 'last@example.net'],
+          '<two@example.net>',
+        ),
+      );
+
+      expect(mail?.to).toBe('Friend@Example.net, another@example.net');
+      expect(mail?.cc).toBe('last@example.net');
+    });
+
+    it('keeps the reply target when it is the only recipient and is our own address', async () => {
+      const mail = await replyAll(
+        email(
+          'TEST@Example.com',
+          ['test@example.com'],
+          ['Test@Example.COM'],
+          '<three@example.net>',
+        ),
+      );
+
+      expect(mail?.to).toBe('TEST@Example.com');
+      expect(mail?.cc).toBeUndefined();
     });
   });
 });
