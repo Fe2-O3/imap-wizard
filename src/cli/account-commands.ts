@@ -967,6 +967,9 @@ async function editAccount(nameArg?: string): Promise<void> {
 
   const updatedConfig: RawAppConfig = {
     ...config,
+    ...(config.settings.default_account === current.name
+      ? { settings: { ...config.settings, default_account: updatedAccount.name } }
+      : {}),
     accounts: updatedAccounts,
   };
 
@@ -1050,8 +1053,10 @@ async function deleteAccount(nameArg?: string): Promise<void> {
   }
 
   const updatedAccounts = accounts.filter((_, i) => i !== accountIndex);
+  const { default_account: defaultAccount, ...otherSettings } = config.settings;
   const updatedConfig: RawAppConfig = {
     ...config,
+    settings: defaultAccount === target.name ? otherSettings : config.settings,
     accounts: updatedAccounts,
   };
 

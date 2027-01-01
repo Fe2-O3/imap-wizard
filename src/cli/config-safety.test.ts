@@ -243,6 +243,13 @@ describe('account add', () => {
 });
 
 describe('account edit', () => {
+  it('updates default_account when its account is renamed', async () => {
+    await fs.writeFile(env.configFile, `${RICH}\n[settings]\ndefault_account = "work"\n`);
+    answers.push('identity', 'work2', 'me@example.com', '', false);
+    await runAccountCommand('edit');
+    expect(await fs.readFile(env.configFile, 'utf-8')).toContain('default_account = "work2"');
+  });
+
   it('editing identity with the test declined never writes the placeholder to the Keychain and keeps other settings', async () => {
     await fs.writeFile(env.configFile, RICH);
     // field = identity; name, email, full name; test connections = no
@@ -276,6 +283,16 @@ describe('account edit', () => {
     expect(keychain.keychainSet).not.toHaveBeenCalled();
     expect(keychain.keychainDelete).not.toHaveBeenCalled();
     expect(await fs.readFile(env.configFile, 'utf-8')).toContain('use_keychain:work"');
+  });
+});
+
+describe('account delete', () => {
+  it('removes default_account when its account is deleted', async () => {
+    const config = `${RICH}\n[[accounts]]\nname = "home"\nemail = "home@example.com"\npassword = "secret"\n\n[accounts.imap]\nhost = "imap.example.com"\n\n[accounts.smtp]\nhost = "smtp.example.com"\n\n[settings]\ndefault_account = "work"\n`;
+    await fs.writeFile(env.configFile, config);
+    answers.push(true);
+    await runAccountCommand('delete', 'work');
+    expect(await fs.readFile(env.configFile, 'utf-8')).not.toContain('default_account');
   });
 });
 

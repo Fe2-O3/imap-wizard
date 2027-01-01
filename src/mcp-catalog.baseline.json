@@ -190,7 +190,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -206,7 +206,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId", "mailbox", "label"],
+          "required": ["emailId", "mailbox", "label"],
           "type": "object"
         },
         "name": "add_label",
@@ -303,7 +303,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name",
+              "description": "Account name. Omit for the default or only account.",
               "type": "string"
             },
             "alarm_minutes": {
@@ -332,7 +332,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "email_id"],
+          "required": ["email_id"],
           "type": "object"
         },
         "name": "add_to_calendar",
@@ -343,7 +343,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Email account name",
+              "description": "Email account name. Omit for the default or only account.",
               "type": "string"
             },
             "email_id": {
@@ -356,7 +356,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "email_id"],
+          "required": ["email_id"],
           "type": "object"
         },
         "name": "analyze_email_for_scheduling",
@@ -367,7 +367,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "action": {
@@ -398,7 +398,7 @@
               "type": "object"
             }
           },
-          "required": ["account", "template", "variables"],
+          "required": ["template", "variables"],
           "type": "object"
         },
         "name": "apply_template",
@@ -409,7 +409,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "action": {
@@ -443,7 +443,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "action", "ids"],
+          "required": ["action", "ids"],
           "type": "object"
         },
         "name": "bulk_action",
@@ -524,7 +524,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "name": {
@@ -532,7 +532,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name"],
+          "required": ["name"],
           "type": "object"
         },
         "name": "create_label",
@@ -543,7 +543,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -557,7 +557,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "path"],
+          "required": ["path"],
           "type": "object"
         },
         "name": "create_mailbox",
@@ -568,7 +568,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Email account name",
+              "description": "Email account name. Omit for the default or only account.",
               "type": "string"
             },
             "due_date": {
@@ -603,7 +603,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "email_id"],
+          "required": ["email_id"],
           "type": "object"
         },
         "name": "create_reminder",
@@ -614,7 +614,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -637,7 +637,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "delete_email",
@@ -648,7 +648,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -661,7 +661,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name"],
+          "required": ["name"],
           "type": "object"
         },
         "name": "delete_label",
@@ -672,7 +672,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -686,7 +686,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "path"],
+          "required": ["path"],
           "type": "object"
         },
         "name": "delete_mailbox",
@@ -697,7 +697,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "filename": {
@@ -724,7 +724,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "id", "filename"],
+          "required": ["id", "filename"],
           "type": "object"
         },
         "name": "download_attachment",
@@ -735,7 +735,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -752,7 +752,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "export_email",
@@ -763,7 +763,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name",
+              "description": "Account name. Omit for the default or only account.",
               "type": "string"
             },
             "email_id": {
@@ -776,7 +776,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "email_id"],
+          "required": ["email_id"],
           "type": "object"
         },
         "name": "extract_calendar",
@@ -787,7 +787,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "limit": {
@@ -802,7 +802,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "extract_contacts",
@@ -813,7 +812,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -826,7 +825,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "find_email_folder",
@@ -837,7 +836,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -921,7 +920,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "emailId", "to"],
+          "required": ["emailId", "to"],
           "type": "object"
         },
         "name": "forward_email",
@@ -932,7 +931,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -968,7 +967,7 @@
               "type": "integer"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email",
@@ -1146,7 +1145,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -1159,7 +1158,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email_security",
@@ -1170,7 +1169,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name",
+              "description": "Account name. Omit for the default or only account.",
               "type": "string"
             },
             "mailbox": {
@@ -1185,7 +1184,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "get_email_stats",
@@ -1196,7 +1194,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -1209,7 +1207,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email_status",
@@ -1277,7 +1275,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "format": {
@@ -1307,7 +1305,7 @@
               "type": "integer"
             }
           },
-          "required": ["account", "ids"],
+          "required": ["ids"],
           "type": "object"
         },
         "name": "get_emails",
@@ -1528,7 +1526,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -1562,7 +1560,6 @@
               "type": "boolean"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -1749,6 +1746,10 @@
               },
               "type": "array"
             },
+            "possiblyIncomplete": {
+              "description": "True when the search may have left out thread messages",
+              "type": "boolean"
+            },
             "threadId": {
               "type": "string"
             },
@@ -1928,7 +1929,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -1994,7 +1995,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_emails",
@@ -2197,11 +2197,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_labels",
@@ -2221,11 +2220,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_mailboxes",
@@ -2346,7 +2344,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "action": {
@@ -2364,7 +2362,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "id", "action"],
+          "required": ["id", "action"],
           "type": "object"
         },
         "name": "mark_email",
@@ -2375,7 +2373,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "destinationMailbox": {
@@ -2396,7 +2394,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId", "sourceMailbox", "destinationMailbox"],
+          "required": ["emailId", "sourceMailbox", "destinationMailbox"],
           "type": "object"
         },
         "name": "move_email",
@@ -2407,7 +2405,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -2423,7 +2421,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId", "mailbox", "label"],
+          "required": ["emailId", "mailbox", "label"],
           "type": "object"
         },
         "name": "remove_label",
@@ -2455,7 +2453,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -2474,7 +2472,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "path", "new_path"],
+          "required": ["path", "new_path"],
           "type": "object"
         },
         "name": "rename_mailbox",
@@ -2485,7 +2483,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -2559,7 +2557,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "emailId", "body"],
+          "required": ["emailId", "body"],
           "type": "object"
         },
         "name": "reply_email",
@@ -2570,7 +2568,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "attachments": {
@@ -2647,7 +2645,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "subject", "body"],
+          "required": ["subject", "body"],
           "type": "object"
         },
         "name": "save_draft",
@@ -2658,7 +2656,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name to send from",
+              "description": "Account name to send from. Omit for the default or only account.",
               "type": "string"
             },
             "bcc": {
@@ -2711,7 +2709,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "to", "subject", "body", "send_at"],
+          "required": ["to", "subject", "body", "send_at"],
           "type": "object"
         },
         "name": "schedule_email",
@@ -2722,7 +2720,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -2801,7 +2799,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "search_emails",
@@ -2971,7 +2968,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -2995,7 +2992,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "id"],
+          "required": ["id"],
           "type": "object"
         },
         "name": "send_draft",
@@ -3006,7 +3003,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -3097,7 +3094,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "to", "subject", "body"],
+          "required": ["to", "subject", "body"],
           "type": "object"
         },
         "name": "send_email",
@@ -3108,7 +3105,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "disableAll": {
@@ -3127,7 +3124,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "sieve_activate_script",
@@ -3138,7 +3134,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "content": {
@@ -3152,7 +3148,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "sieve_check_script",
@@ -3163,7 +3158,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -3177,7 +3172,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name"],
+          "required": ["name"],
           "type": "object"
         },
         "name": "sieve_delete_script",
@@ -3188,7 +3183,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "name": {
@@ -3197,7 +3192,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name"],
+          "required": ["name"],
           "type": "object"
         },
         "name": "sieve_get_script",
@@ -3208,11 +3203,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "sieve_list_scripts",
@@ -3223,7 +3217,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "apply": {
@@ -3247,7 +3241,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name", "content"],
+          "required": ["name", "content"],
           "type": "object"
         },
         "name": "sieve_put_script",
@@ -3258,11 +3252,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "sieve_status",
@@ -3476,7 +3469,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Email account name",
+              "description": "Email account name. Omit for the default or only account.",
               "type": "string"
             },
             "email_id": {
@@ -3489,7 +3482,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "email_id"],
+          "required": ["email_id"],
           "type": "object"
         },
         "name": "analyze_email_for_scheduling",
@@ -3530,7 +3523,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "filename": {
@@ -3557,7 +3550,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "id", "filename"],
+          "required": ["id", "filename"],
           "type": "object"
         },
         "name": "download_attachment",
@@ -3568,7 +3561,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -3585,7 +3578,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "export_email",
@@ -3596,7 +3589,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name",
+              "description": "Account name. Omit for the default or only account.",
               "type": "string"
             },
             "email_id": {
@@ -3609,7 +3602,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "email_id"],
+          "required": ["email_id"],
           "type": "object"
         },
         "name": "extract_calendar",
@@ -3620,7 +3613,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "limit": {
@@ -3635,7 +3628,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "extract_contacts",
@@ -3646,7 +3638,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -3659,7 +3651,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "find_email_folder",
@@ -3670,7 +3662,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -3706,7 +3698,7 @@
               "type": "integer"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email",
@@ -3884,7 +3876,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -3897,7 +3889,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email_security",
@@ -3908,7 +3900,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name",
+              "description": "Account name. Omit for the default or only account.",
               "type": "string"
             },
             "mailbox": {
@@ -3923,7 +3915,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "get_email_stats",
@@ -3934,7 +3925,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -3947,7 +3938,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email_status",
@@ -4015,7 +4006,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "format": {
@@ -4045,7 +4036,7 @@
               "type": "integer"
             }
           },
-          "required": ["account", "ids"],
+          "required": ["ids"],
           "type": "object"
         },
         "name": "get_emails",
@@ -4266,7 +4257,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -4300,7 +4291,6 @@
               "type": "boolean"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -4487,6 +4477,10 @@
               },
               "type": "array"
             },
+            "possiblyIncomplete": {
+              "description": "True when the search may have left out thread messages",
+              "type": "boolean"
+            },
             "threadId": {
               "type": "string"
             },
@@ -4666,7 +4660,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -4732,7 +4726,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_emails",
@@ -4944,11 +4937,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_mailboxes",
@@ -5049,7 +5041,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -5128,7 +5120,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "search_emails",
@@ -5298,7 +5289,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "content": {
@@ -5312,7 +5303,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "sieve_check_script",
@@ -5323,7 +5313,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "name": {
@@ -5332,7 +5322,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name"],
+          "required": ["name"],
           "type": "object"
         },
         "name": "sieve_get_script",
@@ -5343,11 +5333,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "sieve_list_scripts",
@@ -5358,11 +5347,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "sieve_status",
@@ -5561,7 +5549,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -5577,7 +5565,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId", "mailbox", "label"],
+          "required": ["emailId", "mailbox", "label"],
           "type": "object"
         },
         "name": "add_label",
@@ -5588,7 +5576,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "action": {
@@ -5622,7 +5610,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "action", "ids"],
+          "required": ["action", "ids"],
           "type": "object"
         },
         "name": "bulk_action",
@@ -5633,7 +5621,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "name": {
@@ -5641,7 +5629,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name"],
+          "required": ["name"],
           "type": "object"
         },
         "name": "create_label",
@@ -5652,7 +5640,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -5675,7 +5663,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "delete_email",
@@ -5686,7 +5674,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "dryRun": {
@@ -5699,7 +5687,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "name"],
+          "required": ["name"],
           "type": "object"
         },
         "name": "delete_label",
@@ -5710,7 +5698,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "filename": {
@@ -5737,7 +5725,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "id", "filename"],
+          "required": ["id", "filename"],
           "type": "object"
         },
         "name": "download_attachment",
@@ -5748,7 +5736,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -5765,7 +5753,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "export_email",
@@ -5776,7 +5764,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -5860,7 +5848,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "emailId", "to"],
+          "required": ["emailId", "to"],
           "type": "object"
         },
         "name": "forward_email",
@@ -5871,7 +5859,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -5907,7 +5895,7 @@
               "type": "integer"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email",
@@ -6085,7 +6073,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -6098,7 +6086,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email_status",
@@ -6166,7 +6154,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "format": {
@@ -6196,7 +6184,7 @@
               "type": "integer"
             }
           },
-          "required": ["account", "ids"],
+          "required": ["ids"],
           "type": "object"
         },
         "name": "get_emails",
@@ -6409,7 +6397,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -6443,7 +6431,6 @@
               "type": "boolean"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -6630,6 +6617,10 @@
               },
               "type": "array"
             },
+            "possiblyIncomplete": {
+              "description": "True when the search may have left out thread messages",
+              "type": "boolean"
+            },
             "threadId": {
               "type": "string"
             },
@@ -6793,7 +6784,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -6859,7 +6850,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_emails",
@@ -7029,11 +7019,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_labels",
@@ -7044,11 +7033,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_mailboxes",
@@ -7103,7 +7091,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "action": {
@@ -7121,7 +7109,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "id", "action"],
+          "required": ["id", "action"],
           "type": "object"
         },
         "name": "mark_email",
@@ -7132,7 +7120,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "destinationMailbox": {
@@ -7153,7 +7141,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId", "sourceMailbox", "destinationMailbox"],
+          "required": ["emailId", "sourceMailbox", "destinationMailbox"],
           "type": "object"
         },
         "name": "move_email",
@@ -7164,7 +7152,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -7180,7 +7168,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "emailId", "mailbox", "label"],
+          "required": ["emailId", "mailbox", "label"],
           "type": "object"
         },
         "name": "remove_label",
@@ -7191,7 +7179,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -7265,7 +7253,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "emailId", "body"],
+          "required": ["emailId", "body"],
           "type": "object"
         },
         "name": "reply_email",
@@ -7276,7 +7264,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "attachments": {
@@ -7353,7 +7341,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "subject", "body"],
+          "required": ["subject", "body"],
           "type": "object"
         },
         "name": "save_draft",
@@ -7364,7 +7352,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -7443,7 +7431,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "search_emails",
@@ -7613,7 +7600,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -7637,7 +7624,7 @@
               "type": "string"
             }
           },
-          "required": ["account", "id"],
+          "required": ["id"],
           "type": "object"
         },
         "name": "send_draft",
@@ -7648,7 +7635,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -7739,7 +7726,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "to", "subject", "body"],
+          "required": ["to", "subject", "body"],
           "type": "object"
         },
         "name": "send_email",
@@ -7938,7 +7925,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -7974,7 +7961,7 @@
               "type": "integer"
             }
           },
-          "required": ["account", "emailId"],
+          "required": ["emailId"],
           "type": "object"
         },
         "name": "get_email",
@@ -8152,7 +8139,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "emailId": {
@@ -8186,7 +8173,6 @@
               "type": "boolean"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "get_thread",
@@ -8373,6 +8359,10 @@
               },
               "type": "array"
             },
+            "possiblyIncomplete": {
+              "description": "True when the search may have left out thread messages",
+              "type": "boolean"
+            },
             "threadId": {
               "type": "string"
             },
@@ -8536,7 +8526,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -8602,7 +8592,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_emails",
@@ -8772,11 +8761,10 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "list_mailboxes",
@@ -8831,7 +8819,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -8905,7 +8893,7 @@
               "type": "boolean"
             }
           },
-          "required": ["account", "emailId", "body"],
+          "required": ["emailId", "body"],
           "type": "object"
         },
         "name": "reply_email",
@@ -8916,7 +8904,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "answered": {
@@ -8995,7 +8983,6 @@
               "type": "string"
             }
           },
-          "required": ["account"],
           "type": "object"
         },
         "name": "search_emails",
@@ -9165,7 +9152,7 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "properties": {
             "account": {
-              "description": "Account name from list_accounts",
+              "description": "Account name from list_accounts. Omit for the default or only account.",
               "type": "string"
             },
             "allow_duplicate": {
@@ -9256,7 +9243,7 @@
               "type": "array"
             }
           },
-          "required": ["account", "to", "subject", "body"],
+          "required": ["to", "subject", "body"],
           "type": "object"
         },
         "name": "send_email",

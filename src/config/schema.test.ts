@@ -119,6 +119,11 @@ describe('AccountConfigSchema', () => {
 });
 
 describe('SettingsSchema', () => {
+  it('leaves default_account unset unless configured', () => {
+    expect(SettingsSchema.parse({}).default_account).toBeUndefined();
+    expect(SettingsSchema.parse({ default_account: 'work' }).default_account).toBe('work');
+  });
+
   it('applies default rate_limit of 10', () => {
     const result = SettingsSchema.parse({});
     expect(result.rate_limit).toBe(10);
