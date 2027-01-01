@@ -55,4 +55,23 @@ describe('extractMeetingUrl', () => {
     expect(extractMeetingUrl('join https://evil-jitsi.org/abc')).toBeUndefined();
     expect(extractMeetingUrl('join https://notjitsi.org/abc')).toBeUndefined();
   });
+
+  it('keeps dots inside a Zoom passcode and drops a sentence-ending full stop', () => {
+    expect(extractMeetingUrl('Join https://my-company.zoom.us/j/123?pwd=ab.cd.1.')?.url).toBe(
+      'https://my-company.zoom.us/j/123?pwd=ab.cd.1',
+    );
+  });
+
+  it('matches hyphenated Zoom company hosts but rejects lookalike hosts', () => {
+    expect(extractMeetingUrl('Join https://my-company.zoom.us/j/123')?.label).toBe('Zoom');
+    expect(extractMeetingUrl('Join https://evilzoom.us/j/123')).toBeUndefined();
+    expect(extractMeetingUrl('Join https://zoom.us.evil.com/j/123')).toBeUndefined();
+  });
+
+  it('stays fast on a link made of dots', () => {
+    const started = performance.now();
+    extractMeetingUrl(`https://zoom.us/j/${'.'.repeat(200_000)}a`);
+    extractMeetingUrl(`https://${'a.'.repeat(100_000)}`);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });
