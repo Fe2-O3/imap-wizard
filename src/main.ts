@@ -15,14 +15,13 @@
 // First, so it runs before anything loads node:sqlite.
 import './quiet-warnings.js';
 
-import { StdioServerTransport, serveStdio } from '@modelcontextprotocol/server/stdio';
+import { createRequire } from 'node:module';
+import type { StdioServerTransport as StdioServerTransportType } from '@modelcontextprotocol/server/stdio';
 
 import type { BackgroundHandle } from './app.js';
-import { buildServer, buildServices, startBackgroundServices } from './app.js';
-import { loadConfig } from './config/loader.js';
-import { mcpLog } from './logging.js';
-import { PKG_VERSION } from './server.js';
 import type { AppConfig } from './types/index.js';
+
+const require = createRequire(import.meta.url);
 
 /**
  * How long a graceful shutdown may take before the process is forced down.
@@ -66,6 +65,7 @@ Commands:
   reply       Reply to an email
   send        Send an email
   notify      Test and diagnose desktop notifications
+  completion  Print shell completion script (zsh, bash, fish)
   help        Show this help message
 
 Examples:
@@ -100,9 +100,20 @@ Examples:
   imap-wizard send --help              # Show options for an email command
   imap-wizard notify test              # Send a test notification
   imap-wizard notify status            # Check notification platform support
+  imap-wizard completion               # Print completion for $SHELL
 `.trim();
 
 async function runServer(): Promise<void> {
+  const [stdio, app, loader, logging] = await Promise.all([
+    import('@modelcontextprotocol/server/stdio'),
+    import('./app.js'),
+    import('./config/loader.js'),
+    import('./logging.js'),
+  ]);
+  const { StdioServerTransport, serveStdio } = stdio;
+  const { buildServer, buildServices, startBackgroundServices } = app;
+  const { loadConfig } = loader;
+  const { mcpLog } = logging;
   // A config that cannot be loaded does not end the process: the client would
   // show "failed to connect" and nothing else. The explainer server has no
   // mail access and tells the assistant what the person needs to do.
@@ -136,7 +147,7 @@ async function runServer(): Promise<void> {
   // The getter rebuilds the wrapper per call so `lastActivity` is stamped at
   // delivery time, not at assignment time.
   const transport = new StdioServerTransport();
-  type TransportOnMessage = NonNullable<StdioServerTransport['onmessage']>;
+  type TransportOnMessage = NonNullable<StdioServerTransportType['onmessage']>;
   let deliver: TransportOnMessage | undefined;
   Object.defineProperty(transport, 'onmessage', {
     configurable: true,
@@ -329,9 +340,34 @@ async function main(): Promise<void> {
       break;
     }
 
+    case 'completion': {
+      const { default: runCompletionCommand } = await import('./cli/completion.js');
+      runCompletionCommand(process.argv[3]);
+      break;
+    }
+
+    // Hidden helper for dynamic account names. Keep failures silent so tab
+    // completion never prints config errors or credentials.
+    case '__complete': {
+      try {
+        if (process.argv[3] !== 'accounts') break;
+        const [{ loadRawConfig }, { completionCandidates }] = await Promise.all([
+          import('./config/loader.js'),
+          import('./cli/completion.js'),
+        ]);
+        const config = await loadRawConfig();
+        for (const name of completionCandidates('accounts', config)) {
+          process.stdout.write(`${name}\n`);
+        }
+      } catch {
+        // No config or invalid config means no dynamic candidates.
+      }
+      break;
+    }
+
     case '--version':
     case '-v':
-      console.log(PKG_VERSION);
+      console.log((require('../package.json') as { version: string }).version);
       break;
 
     case 'help':
