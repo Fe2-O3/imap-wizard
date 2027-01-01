@@ -10,6 +10,18 @@ import type { CalendarEvent, EmailAddress } from '../types/index.js';
 
 type IcalComponent = CalendarComponent;
 
+/** RFC 5546 methods that answer an invitation instead of creating one. */
+const ANSWER_METHODS = new Set(['REPLY', 'REFRESH', 'COUNTER', 'DECLINECOUNTER']);
+
+/** An event is a cancellation when either calendar marker says it is. */
+export function isCancellation(event: CalendarEvent): boolean {
+  return event.status === 'CANCELLED' || event.method?.toUpperCase() === 'CANCEL';
+}
+
+export function isInvitation(event: CalendarEvent): boolean {
+  return !isCancellation(event) && !ANSWER_METHODS.has(event.method?.toUpperCase() ?? '');
+}
+
 export default class CalendarService {
   /**
    * Parse ICS text content into structured CalendarEvent objects.

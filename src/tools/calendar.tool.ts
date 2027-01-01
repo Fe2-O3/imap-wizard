@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { CALENDAR_ATTACHMENTS_DIR } from '../config/xdg.js';
 import { delimitUntrusted } from '../safety/untrusted-content.js';
 import type CalendarService from '../services/calendar.service.js';
+import { isCancellation } from '../services/calendar.service.js';
 import type ImapService from '../services/imap.service.js';
 import type LocalCalendarService from '../services/local-calendar.service.js';
 import type RemindersService from '../services/reminders.service.js';
@@ -162,6 +163,7 @@ export default function registerCalendarTools(
         let eventOrganizer: string | undefined;
         let eventAttendees: string[] = [];
         let icsUid: string | undefined;
+        let cancelled = false;
 
         const icsContents = await imapService.getCalendarParts(account, mailbox, emailId);
         if (icsContents.length > 0) {
@@ -172,6 +174,7 @@ export default function registerCalendarTools(
             eventEnd = new Date(ev.end);
             eventLocation = ev.location;
             icsUid = ev.uid;
+            cancelled = isCancellation(ev);
             if (ev.organizer) {
               eventOrganizer = ev.organizer.name
                 ? `${ev.organizer.name} <${ev.organizer.address}>`
@@ -295,6 +298,10 @@ export default function registerCalendarTools(
         // fields carry the email's subject, location, link and file names, so they are fenced.
         const details: Record<string, unknown> = { status: result.status };
         const fromEmail: Record<string, unknown> = { message: result.message };
+        if (cancelled) {
+          details.note =
+            'The invitation in this email is a cancellation: the organizer called this meeting off.';
+        }
         if (result.status === 'duplicate') {
           fromEmail.duplicate = result.duplicate;
           details.hint =

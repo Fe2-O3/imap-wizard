@@ -379,8 +379,9 @@ export default class HooksService {
       );
       const already = await isCalendarProcessed(email.account, email.meta.id);
       if (!already) {
-        await this.applyCalendarAction(email);
-        await markCalendarProcessed(email.account, email.meta.id, 'event', email.meta.subject);
+        if (await this.applyCalendarAction(email)) {
+          await markCalendarProcessed(email.account, email.meta.id, 'event', email.meta.subject);
+        }
       } else {
         await mcpLog(
           'info',
@@ -563,8 +564,9 @@ export default class HooksService {
       );
       const already = await isCalendarProcessed(email.account, email.meta.id);
       if (!already) {
-        await this.applyCalendarAction(email);
-        await markCalendarProcessed(email.account, email.meta.id, 'event', email.meta.subject);
+        if (await this.applyCalendarAction(email)) {
+          await markCalendarProcessed(email.account, email.meta.id, 'event', email.meta.subject);
+        }
       } else {
         await mcpLog(
           'info',
@@ -579,7 +581,7 @@ export default class HooksService {
   // Calendar auto-add helper
   // -------------------------------------------------------------------------
 
-  private async applyCalendarAction(email: BatchEmail): Promise<void> {
+  private async applyCalendarAction(email: BatchEmail): Promise<boolean> {
     const { buildCalendarNotes } = await import('../utils/calendar-notes.js');
     const { extractConferenceDetails } = await import('../utils/conference-details.js');
     const { extractMeetingUrl } = await import('../utils/meeting-url.js');
@@ -599,7 +601,7 @@ export default class HooksService {
       let icsUid: string | undefined;
 
       try {
-        const { default: CalSvc } = await import('./calendar.service.js');
+        const { default: CalSvc, isInvitation } = await import('./calendar.service.js');
         const calSvc = new CalSvc();
         const icsContents = await this.imapService.getCalendarParts(
           email.account,
@@ -608,11 +610,21 @@ export default class HooksService {
         );
         if (icsContents.length > 0) {
           const events = calSvc.extractFromParts(icsContents);
-          if (events.length > 0) {
-            start = new Date(events[0].start);
-            end = new Date(events[0].end);
-            location = events[0].location;
-            icsUid = events[0].uid;
+          const event = events.find(isInvitation);
+          if (event) {
+            if (event.start !== '') {
+              start = new Date(event.start);
+              end = new Date(event.end);
+            }
+            location = event.location;
+            icsUid = event.uid;
+          } else if (events.length > 0) {
+            await mcpLog(
+              'info',
+              'hooks',
+              `Calendar: skipping auto-add for ${email.meta.id} (a cancellation or a reply, not an invitation)`,
+            );
+            return false;
           }
         }
       } catch {
@@ -627,7 +639,7 @@ export default class HooksService {
           'hooks',
           `Calendar auto-add skipped: email ${email.meta.id} in ${email.account} has no usable date or time`,
         );
-        return;
+        return true;
       }
 
       const meetingUrl = extractMeetingUrl(combined);
@@ -700,9 +712,11 @@ export default class HooksService {
       );
 
       await mcpLog('info', 'hooks', `Calendar: ${result.message}`);
+      return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       await mcpLog('warning', 'hooks', `Calendar auto-add failed: ${msg}`);
+      return true;
     }
   }
 
