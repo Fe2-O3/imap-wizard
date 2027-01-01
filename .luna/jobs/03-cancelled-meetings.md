@@ -1,0 +1,3 @@
+Automatic calendar adds treat a cancellation, or an attendee's reply, as a new meeting.
+Where: `applyCalendarAction` in `src/services/hooks.service.ts`; `src/services/calendar.service.ts` already returns `method` and `status`; the add tool is in `src/tools/calendar.tool.ts`. Reference: Mailoo 8368439.
+Done when: mail with METHOD CANCEL or REPLY, or an event with STATUS CANCELLED, is not added automatically and the log says why. If one mail holds both a cancellation and an invitation, the invitation is used. A skipped mail must not fall through to the "use the email's own date" path. The `add_to_calendar` tool still adds what the person asks for, and its answer says when the invitation is a cancellation.

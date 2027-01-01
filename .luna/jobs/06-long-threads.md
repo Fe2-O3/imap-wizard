@@ -1,0 +1,4 @@
+`get_thread` stops at 50 messages without saying so, and follows any number of Message-IDs chosen by the sender.
+Where: `getThread` in `src/services/imap.service.ts` (`MAX_THREAD_MESSAGES`, `targetMsgIds`) and `src/tools/thread.tool.ts`; output schema in `src/tools/schemas.ts`. Reference: Mailoo df39e34.
+Done when: at most 100 Message-IDs are followed, keeping the message asked for, its parent, then the NEWEST references; when either limit is hit, the result says in text and in an optional structured field that the thread may be incomplete. Exactly 50 messages with nothing left out must not claim it is cut. Keep the existing order of searches and the comment that explains it.
+If the tool catalog test fails because of the new field, regenerate the baseline with the command that test prints, and check that only `get_thread` changed.

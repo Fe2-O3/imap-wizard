@@ -1,0 +1,3 @@
+Calendar and reminder dates without a time ("2026-02-28") are read as midnight UTC, which is the evening before in the Americas.
+Where: `new Date(...)` on `dueDate` in `src/services/reminders.service.ts` (two places) and on `opts.from` / `opts.to` in `src/services/local-calendar.service.ts`. Reference: Mailoo eaa5291 (`src/utils/local-date.ts`).
+Done when: a date without a time means that day in the system time zone, and for "to" up to its last moment. A value with a time is read as before. An impossible or unreadable date (`2026-02-30`, `31.12.2020`) is an error, not a silent success. Tests must pass in any time zone; cover America/Los_Angeles, UTC and a day when clocks change.
