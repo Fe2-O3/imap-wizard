@@ -377,10 +377,22 @@ export default class HooksService {
       const { isCalendarProcessed, markCalendarProcessed } = await import(
         '../utils/calendar-state.js'
       );
-      const already = await isCalendarProcessed(email.account, email.meta.id);
+      const already = await isCalendarProcessed(
+        email.account,
+        email.meta.id,
+        email.mailbox,
+        email.meta.messageId,
+      );
       if (!already) {
         if (await this.applyCalendarAction(email)) {
-          await markCalendarProcessed(email.account, email.meta.id, 'event', email.meta.subject);
+          await markCalendarProcessed(
+            email.account,
+            email.meta.id,
+            'event',
+            email.meta.subject,
+            email.mailbox,
+            email.meta.messageId,
+          );
         }
       } else {
         await mcpLog(
@@ -562,10 +574,22 @@ export default class HooksService {
       const { isCalendarProcessed, markCalendarProcessed } = await import(
         '../utils/calendar-state.js'
       );
-      const already = await isCalendarProcessed(email.account, email.meta.id);
+      const already = await isCalendarProcessed(
+        email.account,
+        email.meta.id,
+        email.mailbox,
+        email.meta.messageId,
+      );
       if (!already) {
         if (await this.applyCalendarAction(email)) {
-          await markCalendarProcessed(email.account, email.meta.id, 'event', email.meta.subject);
+          await markCalendarProcessed(
+            email.account,
+            email.meta.id,
+            'event',
+            email.meta.subject,
+            email.mailbox,
+            email.meta.messageId,
+          );
         }
       } else {
         await mcpLog(

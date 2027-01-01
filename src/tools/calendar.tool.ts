@@ -741,12 +741,14 @@ export default function registerCalendarTools(
         : null;
 
       // Check if already processed by hooks
-      const { isCalendarProcessed, listCalendarProcessed } = await import(
-        '../utils/calendar-state.js'
+      const { getCalendarProcessedEntry } = await import('../utils/calendar-state.js');
+      const processedEntry = await getCalendarProcessedEntry(
+        account,
+        emailId,
+        mailbox,
+        email.messageId,
       );
-      const alreadyProcessed = await isCalendarProcessed(account, emailId);
-      const processedList = alreadyProcessed ? await listCalendarProcessed() : [];
-      const processedEntry = processedList.find(({ key }) => key.includes(emailId));
+      const alreadyProcessed = processedEntry !== undefined;
 
       let recommendation: string;
       if (detectedEvent && detectedReminder) {
@@ -765,7 +767,7 @@ export default function registerCalendarTools(
         subject: email.subject,
         from: email.from.address,
         date: email.date,
-        autoProcessedEntry: processedEntry?.entry ?? null,
+        autoProcessedEntry: processedEntry ?? null,
         detectedEvent,
         detectedReminder,
         conferenceDetails: conference ?? null,

@@ -29,8 +29,15 @@ interface StateFile {
   processedEmails: Record<string, ProcessedEntry>;
 }
 
-function stateKey(accountName: string, emailId: string): string {
-  return `${accountName.replace(/\s+/g, '_')}__${emailId}`;
+function stateKey(accountName: string, emailId: string, mailbox: string): string {
+  const legacyKey = `${accountName.replace(/\s+/g, '_')}__${emailId}`;
+  if (mailbox.toUpperCase() === 'INBOX') return legacyKey;
+  return `calendar-v2:${Buffer.from(JSON.stringify([accountName, emailId, mailbox])).toString('base64url')}`;
+}
+
+function messageKey(accountName: string, messageId: string): string {
+  const normalized = messageId.replace(/^<|>$/g, '');
+  return `calendar-message:${Buffer.from(JSON.stringify([accountName, normalized])).toString('base64url')}`;
 }
 
 async function readState(): Promise<StateFile> {
@@ -95,9 +102,31 @@ async function withStateLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Returns true if this email has already been auto-processed by the hook system. */
-export async function isCalendarProcessed(accountName: string, emailId: string): Promise<boolean> {
+export async function isCalendarProcessed(
+  accountName: string,
+  emailId: string,
+  mailbox = 'INBOX',
+  messageId?: string,
+): Promise<boolean> {
   const state = await readState();
-  return stateKey(accountName, emailId) in state.processedEmails;
+  return (
+    stateKey(accountName, emailId, mailbox) in state.processedEmails ||
+    (!!messageId && messageKey(accountName, messageId) in state.processedEmails)
+  );
+}
+
+/** Returns the stored entry for this email, including a match by Message-ID after a move. */
+export async function getCalendarProcessedEntry(
+  accountName: string,
+  emailId: string,
+  mailbox = 'INBOX',
+  messageId?: string,
+): Promise<ProcessedEntry | undefined> {
+  const { processedEmails } = await readState();
+  return (
+    processedEmails[stateKey(accountName, emailId, mailbox)] ??
+    (messageId ? processedEmails[messageKey(accountName, messageId)] : undefined)
+  );
 }
 
 /** Marks an email as processed so the hook auto-trigger won't fire again. */
@@ -106,14 +135,18 @@ export async function markCalendarProcessed(
   emailId: string,
   action: CalendarAction,
   title?: string,
+  mailbox = 'INBOX',
+  messageId?: string,
 ): Promise<void> {
   await withStateLock(async () => {
     const state = await readState();
-    state.processedEmails[stateKey(accountName, emailId)] = {
+    const entry: ProcessedEntry = {
       processedAt: new Date().toISOString(),
       action,
       title,
     };
+    state.processedEmails[stateKey(accountName, emailId, mailbox)] = entry;
+    if (messageId) state.processedEmails[messageKey(accountName, messageId)] = entry;
     await writeState(state);
   });
 }
