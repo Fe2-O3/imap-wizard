@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { mcpLog } from '../logging.js';
+import parseLocalDate from '../utils/local-date.js';
 import osascriptFailure from '../utils/osascript-error.js';
 
 const execFile = promisify(execFileCb);
@@ -588,8 +589,8 @@ async function listEventsMacOS(opts: ListEventsOptions): Promise<CalendarEventSu
   const defaultTo = new Date(now);
   defaultTo.setDate(defaultTo.getDate() + 30);
 
-  const fromDate = opts.from ? new Date(opts.from) : defaultFrom;
-  const toDate = opts.to ? new Date(opts.to) : defaultTo;
+  const fromDate = opts.from ? parseLocalDate(opts.from, 'from') : defaultFrom;
+  const toDate = opts.to ? parseLocalDate(opts.to, 'to', 'end') : defaultTo;
 
   interface ListEventsScriptOptions {
     limit: number;

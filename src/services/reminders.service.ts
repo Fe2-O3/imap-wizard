@@ -9,7 +9,7 @@
 
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
-
+import parseLocalDate from '../utils/local-date.js';
 import osascriptFailure from '../utils/osascript-error.js';
 
 const execFile = promisify(execFileCb);
@@ -136,10 +136,9 @@ function escapeAS(s: string): string {
     .replace(/\t/g, '\\t');
 }
 
-/** The due date as readable text, formatted here; falls back to the text given. */
+/** The due date as readable text in the system timezone. */
 function formatDue(dueDate: string): string {
-  const d = new Date(dueDate);
-  if (Number.isNaN(d.getTime())) return dueDate;
+  const d = parseLocalDate(dueDate, 'dueDate');
   return d.toLocaleString('en-US', {
     weekday: 'short',
     year: 'numeric',
@@ -228,7 +227,7 @@ function buildReminderAppleScript(input: ReminderInput, confirm: boolean): strin
   );
 
   if (dueDate) {
-    const d = new Date(dueDate);
+    const d = parseLocalDate(dueDate, 'dueDate');
     lines.push(
       '  try',
       '    set dueD to current date',
