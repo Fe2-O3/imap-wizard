@@ -16,6 +16,8 @@ import { mcpLog } from '../logging.js';
 import type { AccountConfig, EmailMeta, WatcherConfig } from '../types/index.js';
 import { BULK_HEADER_FIELDS } from '../utils/bulk-headers.js';
 import { createImapClient, imapClientOptions } from '../utils/imap-client.js';
+import { isRejectedLogin } from '../utils/imap-error.js';
+import { readWatermark, type Watermark, writeWatermark } from '../utils/watcher-state.js';
 import eventBus from './event-bus.js';
 import { messageToEmailMeta, safeDate } from './imap.service.js';
 import type OAuthService from './oauth.service.js';
@@ -31,6 +33,10 @@ interface IdleState {
   lastSeenUid: number;
   /** UIDVALIDITY lastSeenUid belongs to; a change means the folder was renumbered. */
   uidValidity?: string;
+  /** Where an earlier run of the watcher stopped; used until a folder has been opened once. */
+  saved?: Watermark;
+  /** Set when mail was waiting at connect: what was already there, and how old it may be. */
+  catchUp?: { belowUid: number; notBefore: number };
   lock: { release: () => void } | null;
   reconnectTimer: ReturnType<typeof setTimeout> | null;
   backoffMs: number;
@@ -54,7 +60,13 @@ const MAX_BACKOFF_MS = 60_000;
 const INITIAL_BACKOFF_MS = 1_000;
 
 /**
- * After a reconnect, mail that arrived while the watcher was away is handled
+ * A rejected password does not fix itself, and some servers lock an account
+ * that keeps trying one, so the watcher waits much longer after a rejection.
+ */
+const REJECTED_LOGIN_WAIT_MS = 15 * 60_000;
+
+/**
+ * After a reconnect or a restart, mail that arrived while the watcher was away is handled
  * if it is newer than this; older mail is skipped with a log line, so a long
  * sleep does not set off a week of forwards (owner decision: about an hour).
  */
@@ -77,6 +89,9 @@ export default class WatcherService {
   private accounts: AccountConfig[];
 
   private oauthService?: OAuthService;
+
+  /** Writes of the saved place still under way, so that stop() can let them finish. */
+  private pendingSaves = new Set<Promise<void>>();
 
   constructor(config: WatcherConfig, accounts: AccountConfig[], oauthService?: OAuthService) {
     this.config = config;
@@ -117,7 +132,7 @@ export default class WatcherService {
         /* ignore */
       }
     });
-    await Promise.allSettled(stopOps);
+    await Promise.allSettled([...stopOps, ...this.pendingSaves]);
     this.idleStates.clear();
   }
 
@@ -154,7 +169,7 @@ export default class WatcherService {
 
   private async startIdle(account: AccountConfig, folder: string): Promise<void> {
     const key = `${account.name}:${folder}`;
-    this.idleStates.set(key, {
+    const state: IdleState = {
       client: null,
       account,
       folder,
@@ -163,7 +178,17 @@ export default class WatcherService {
       reconnectTimer: null,
       backoffMs: INITIAL_BACKOFF_MS,
       stopped: false,
-    });
+    };
+    this.idleStates.set(key, state);
+    try {
+      state.saved = await readWatermark(account.name, folder);
+    } catch (err) {
+      await mcpLog(
+        'warning',
+        'watcher',
+        `Could not read where the watcher stopped in ${key}, so it starts from now: ${String(err)}`,
+      );
+    }
     await this.connectIdle(key);
   }
 
@@ -228,20 +253,23 @@ export default class WatcherService {
       const uidNext = opened.uidNext ?? 1;
       const uidValidity = opened.uidValidity?.toString();
 
-      // Keep the place across reconnects so mail that arrived in the gap is
-      // still seen. Start from "now" only on the first connect, or when the
-      // folder was renumbered and the old place means nothing.
-      const resume =
-        state.lastSeenUid > 0 && uidValidity !== undefined && uidValidity === state.uidValidity;
-      const lastSeenUid = resume ? state.lastSeenUid : uidNext - 1;
+      // Keep the place across reconnects and restarts so mail that arrived in
+      // the gap is still seen. Start from "now" only when there is no earlier
+      // place, or when the folder was renumbered and the old one means nothing.
+      const lastSeenUid = WatcherService.placeToResume(state, uidValidity, uidNext) ?? uidNext - 1;
+      const missedMail = uidNext - 1 > lastSeenUid;
 
       this.updateState(key, {
         client: created,
         lock,
         lastSeenUid,
         uidValidity,
+        catchUp: missedMail
+          ? { belowUid: uidNext, notBefore: Date.now() - CATCH_UP_WINDOW_MS }
+          : undefined,
         backoffMs: INITIAL_BACKOFF_MS,
       });
+      this.savePlace(state);
 
       // Listen for new messages
       created.on('exists', (data: { path: string; count: number; prevCount: number }) => {
@@ -280,10 +308,8 @@ export default class WatcherService {
         `IDLE started: ${state.account.name}/${state.folder} (uid > ${lastSeenUid})`,
       );
 
-      if (resume && uidNext - 1 > lastSeenUid) {
-        // Mail arrived while the watcher was away: catch up on what is recent.
-        await this.handleNewEmails(key, { notBefore: Date.now() - CATCH_UP_WINDOW_MS });
-      }
+      // Mail arrived while the watcher was away: catch up on what is recent.
+      if (missedMail) await this.handleNewEmails(key);
     } catch (err) {
       // A client that connected but never became the watched one is closed
       // here, or it stays logged in, leaks, and later crashes the process
@@ -293,6 +319,18 @@ export default class WatcherService {
         closeQuietly(client);
       }
       const errMsg = redactedError(err, sentCredentials(state.account)).message;
+      if (isRejectedLogin(err)) {
+        const remedy = state.account.oauth2
+          ? 'Its sign-in may have expired or been revoked.'
+          : `Its password probably needs updating: run imap-wizard account edit ${JSON.stringify(state.account.name)}, then restart your AI app.`;
+        await mcpLog(
+          'error',
+          'watcher',
+          `The mail server rejected the login for account "${state.account.name}" (${state.folder}): ${errMsg}. ${remedy} Next try in ${REJECTED_LOGIN_WAIT_MS / 60_000} minutes.`,
+        );
+        if (live()) this.scheduleReconnect(key, REJECTED_LOGIN_WAIT_MS);
+        return;
+      }
       await mcpLog(
         'warning',
         'watcher',
@@ -302,21 +340,25 @@ export default class WatcherService {
     }
   }
 
-  private scheduleReconnect(key: string): void {
+  /** Tries again after the current backoff, which then doubles, or after `waitMs`, which leaves it alone. */
+  private scheduleReconnect(key: string, waitMs?: number): void {
     const state = this.idleStates.get(key);
     if (!state || state.stopped) return;
 
     const { backoffMs } = state;
+    const delayMs = waitMs ?? backoffMs;
     mcpLog(
       'info',
       'watcher',
-      `Reconnecting ${state.account.name}/${state.folder} in ${backoffMs}ms`,
+      `Reconnecting ${state.account.name}/${state.folder} in ${delayMs}ms`,
     ).catch(() => {});
 
     const timer = setTimeout(() => {
-      this.updateState(key, { backoffMs: Math.min(backoffMs * 2, MAX_BACKOFF_MS) });
+      if (waitMs === undefined) {
+        this.updateState(key, { backoffMs: Math.min(backoffMs * 2, MAX_BACKOFF_MS) });
+      }
       this.connectIdle(key).catch(() => {});
-    }, backoffMs);
+    }, delayMs);
 
     this.updateState(key, { reconnectTimer: timer });
   }
@@ -328,20 +370,18 @@ export default class WatcherService {
   /**
    * Hand every message after lastSeenUid to the bus, and move lastSeenUid past
    * each one even if it cannot be read, so one bad message never stalls the
-   * watcher. With `notBefore` (a catch-up after a reconnect), messages that
-   * arrived before that time are skipped and counted in the log instead.
+   * watcher. Of the mail that was already waiting at connect, messages older
+   * than the catch-up window are skipped and counted in the log instead.
    */
-  private handleNewEmails(key: string, options: { notBefore?: number } = {}): Promise<void> {
+  private handleNewEmails(key: string): Promise<void> {
     const state = this.idleStates.get(key);
     if (!state) return Promise.resolve();
-    const next = (state.fetchQueue ?? Promise.resolve()).then(() =>
-      this.fetchNewEmails(key, options),
-    );
+    const next = (state.fetchQueue ?? Promise.resolve()).then(() => this.fetchNewEmails(key));
     state.fetchQueue = next.catch(() => {});
     return next;
   }
 
-  private async fetchNewEmails(key: string, options: { notBefore?: number }): Promise<void> {
+  private async fetchNewEmails(key: string): Promise<void> {
     const state = this.idleStates.get(key);
     if (!state?.client) return;
 
@@ -369,9 +409,9 @@ export default class WatcherService {
       )) {
         if (msg.uid <= state.lastSeenUid) continue;
         maxUid = Math.max(maxUid, msg.uid);
-        if (options.notBefore !== undefined) {
+        if (state.catchUp && msg.uid < state.catchUp.belowUid) {
           const arrived = safeDate((msg as { internalDate?: unknown }).internalDate);
-          if (arrived && arrived.getTime() < options.notBefore) {
+          if (arrived && arrived.getTime() < state.catchUp.notBefore) {
             skipped += 1;
             continue;
           }
@@ -385,6 +425,15 @@ export default class WatcherService {
 
       if (maxUid > state.lastSeenUid) {
         this.updateState(key, { lastSeenUid: maxUid });
+        if (emails.length > 0) {
+          eventBus.emit('email:new', {
+            account: state.account.name,
+            mailbox: state.folder,
+            emails,
+          });
+        }
+        // Right after the hand-over, so that a crash later on does not repeat it.
+        this.savePlace(state);
       }
 
       if (skipped > 0) {
@@ -403,12 +452,6 @@ export default class WatcherService {
       }
 
       if (emails.length > 0) {
-        eventBus.emit('email:new', {
-          account: state.account.name,
-          mailbox: state.folder,
-          emails,
-        });
-
         await mcpLog(
           'info',
           'watcher',
@@ -419,5 +462,41 @@ export default class WatcherService {
       const errMsg = err instanceof Error ? err.message : String(err);
       await mcpLog('warning', 'watcher', `Failed to fetch new emails: ${errMsg}`);
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // Keeping the place across restarts
+  // -------------------------------------------------------------------------
+
+  /** The last UID handled before this connection, or undefined when there is none to trust. */
+  private static placeToResume(
+    state: IdleState,
+    uidValidity: string | undefined,
+    uidNext: number,
+  ): number | undefined {
+    // This run's own place wins. The saved one counts until the folder has been opened once, and
+    // not if it lies beyond the newest mail: then it cannot be from this folder.
+    const { saved } = state;
+    const place =
+      state.uidValidity === undefined && saved && saved.lastSeenUid < uidNext ? saved : state;
+    return uidValidity !== undefined && place.uidValidity === uidValidity
+      ? place.lastSeenUid
+      : undefined;
+  }
+
+  /** Saves the place on the side: mail handling neither waits for the disk nor stops over it. */
+  private savePlace({ account, folder, uidValidity, lastSeenUid }: IdleState): void {
+    if (uidValidity === undefined) return;
+    const save = writeWatermark(account.name, folder, { uidValidity, lastSeenUid })
+      .catch((err: unknown) =>
+        mcpLog(
+          'warning',
+          'watcher',
+          `Could not save where the watcher is in ${account.name}/${folder}, so a restart may miss mail: ${String(err)}`,
+        ),
+      )
+      .catch(() => undefined)
+      .finally(() => this.pendingSaves.delete(save));
+    this.pendingSaves.add(save);
   }
 }
