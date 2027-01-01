@@ -124,6 +124,36 @@ describe('structuredContent of the read tools', () => {
     expect(newest.threadId).toBe('t1');
   });
 
+  it('reports when get_thread may be incomplete', async () => {
+    const server = { registerTool: vi.fn() };
+    const imap = {
+      getThread: vi.fn().mockResolvedValue({
+        threadId: 't1',
+        messageCount: 1,
+        participants: [],
+        messages: [email('1')],
+        truncated: true,
+      }),
+    };
+    registerThreadTools(server as never, imap as never);
+    const [, meta, handler] = server.registerTool.mock.calls[0] as [
+      string,
+      { outputSchema: z.ZodType },
+      Handler,
+    ];
+    const r = await handler({
+      account: 'a',
+      message_id: 'x',
+      mailbox: 'INBOX',
+      format: 'full',
+      newestFirst: false,
+    });
+    expect(r.content[0].text).toContain('may be incomplete');
+    expect(meta.outputSchema.parse(r.structuredContent)).toMatchObject({
+      possiblyIncomplete: true,
+    });
+  });
+
   it('get_thread with no messages still returns valid structuredContent', async () => {
     const server = { registerTool: vi.fn() };
     const imap = {

@@ -16,6 +16,9 @@ import { applyBodyFormat, DEFAULT_BATCH_BODY_CHARS } from './body-format.js';
 import toEmailDetail from './email-detail.js';
 import { threadOutputSchema } from './schemas.js';
 
+const PARTIAL_THREAD_NOTICE =
+  'This thread may be incomplete: get_thread returns at most 50 messages and follows at most 100 references.';
+
 // ---------------------------------------------------------------------------
 
 /**
@@ -113,7 +116,7 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
             content: [
               {
                 type: 'text' as const,
-                text: `No thread found for Message-ID: ${messageId}`,
+                text: `No thread found for Message-ID: ${messageId}${thread.truncated ? `\n${PARTIAL_THREAD_NOTICE}` : ''}`,
               },
             ],
             structuredContent: {
@@ -121,6 +124,7 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
               mailbox,
               threadId: thread.threadId,
               messageCount: 0,
+              ...(thread.truncated ? { possiblyIncomplete: true } : {}),
               participants: [],
               messages: [],
               ...UNTRUSTED_STRUCTURED,
@@ -133,6 +137,7 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
 
         const parts: string[] = [
           `🧵 Thread: ${total} message${total === 1 ? '' : 's'}`,
+          ...(thread.truncated ? [PARTIAL_THREAD_NOTICE] : []),
           delimitUntrusted(
             `Thread-ID: ${thread.threadId}\nParticipants: ${thread.participants.map((p) => (p.name ? `${p.name} <${p.address}>` : p.address)).join(', ')}`,
           ),
@@ -195,6 +200,7 @@ export default function registerThreadTools(server: McpServer, imapService: Imap
             mailbox,
             threadId: thread.threadId,
             messageCount: thread.messageCount,
+            ...(thread.truncated ? { possiblyIncomplete: true } : {}),
             participants: thread.participants,
             messages: details,
             ...UNTRUSTED_STRUCTURED,

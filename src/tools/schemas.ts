@@ -170,6 +170,10 @@ export const threadOutputSchema = z.object({
   mailbox: z.string(),
   threadId: z.string(),
   messageCount: z.number().int(),
+  possiblyIncomplete: z
+    .boolean()
+    .optional()
+    .describe('True when the search may have left out thread messages'),
   participants: z.array(emailAddressSchema),
   messages: z.array(emailDetailSchema),
   ...untrustedFlagShape,
