@@ -3197,7 +3197,8 @@ export default class ImapService {
   /**
    * Reconstruct an email thread by following References / In-Reply-To chains.
    * Searches by Message-ID header for each reference and returns messages in
-   * chronological order. Caps at MAX_THREAD_MESSAGES to prevent runaway chains.
+   * chronological order. Caps at 50 messages and 100 Message-IDs; `truncated` means a cap left
+   * possible thread content out.
    */
   async getThread(
     accountName: string,
@@ -3208,8 +3209,10 @@ export default class ImapService {
     messages: Email[];
     participants: EmailAddress[];
     messageCount: number;
+    truncated: boolean;
   }> {
     const MAX_THREAD_MESSAGES = 50;
+    const MAX_THREAD_IDS = 100;
     const client = await this.connections.getImapClient(accountName);
     const safeMailbox = sanitizeMailboxName(mailbox);
     const lock = await ImapService.lockMailbox(client, safeMailbox);
@@ -3218,6 +3221,7 @@ export default class ImapService {
       const uidValidity = this.bodyCache && selected ? selected.uidValidity?.toString() : undefined;
       // Collect all Message-IDs in the thread
       const targetMsgIds = new Set<string>([messageId]);
+      let parentMsgId: string | undefined;
 
       // First, find the root message to get its References chain
       const rootSearch = await client.search(
@@ -3237,7 +3241,10 @@ export default class ImapService {
           const raw = rootMsg as unknown as Record<string, unknown>;
           const envelope = (raw.envelope ?? {}) as Record<string, unknown>;
           const inReplyTo = envelope.inReplyTo as string | undefined;
-          if (inReplyTo) targetMsgIds.add(inReplyTo);
+          if (inReplyTo) {
+            parentMsgId = inReplyTo;
+            targetMsgIds.add(inReplyTo);
+          }
 
           if (Buffer.isBuffer(raw.headers)) {
             const references = parseHeaderBlock(raw.headers.toString('utf-8')).references ?? '';
@@ -3251,17 +3258,26 @@ export default class ImapService {
         }
       }
 
-      // In order of how sure they belong, because the cap below keeps the first
-      // ones: the message asked for, its parent, the rest of the chain, then every
-      // reply. A header search matches substrings, so a junk entry in References can
-      // match the whole mailbox; it must not push out the message itself.
-      const ids = [...targetMsgIds];
-      const foundUids = new Set<number>(rootUids);
+      const referenceIds = [...targetMsgIds].filter((id) => id !== messageId && id !== parentMsgId);
+      // The sender controls References. Keep the requested message and its parent, then the
+      // newest references that fit the cap.
+      const keptReferences = referenceIds.slice(-(MAX_THREAD_IDS - 1 - Number(!!parentMsgId)));
+      // Search in order of how sure the ids belong: the requested message, its parent, the newest
+      // remaining references, then every reply. Header search matches substrings, so a junk entry
+      // must not push the requested message or parent out of the cap.
+      const ids = [messageId, ...(parentMsgId ? [parentMsgId] : []), ...keptReferences];
+      let truncated = ids.length < targetMsgIds.size;
+      const foundUids = new Set<number>(rootUids.slice(0, MAX_THREAD_MESSAGES));
+      if (rootUids.length > MAX_THREAD_MESSAGES) truncated = true;
       const add = async (terms: HeaderTerm[]): Promise<void> => {
-        if (foundUids.size >= MAX_THREAD_MESSAGES) return;
-        (await searchHeaders(client, terms)).forEach((uid) => {
+        for (const uid of await searchHeaders(client, terms)) {
+          if (foundUids.has(uid)) continue;
+          if (foundUids.size >= MAX_THREAD_MESSAGES) {
+            truncated = true;
+            continue;
+          }
           foundUids.add(uid);
-        });
+        }
       };
       const byId = (id: string): HeaderTerm => ['Message-ID', id];
       await add(ids.slice(1, 2).map(byId));
@@ -3279,6 +3295,7 @@ export default class ImapService {
           messages: [],
           participants: [],
           messageCount: 0,
+          truncated,
         };
       }
 
@@ -3352,6 +3369,7 @@ export default class ImapService {
         messages,
         participants: Array.from(participantMap.values()),
         messageCount: messages.length,
+        truncated,
       };
     } finally {
       lock.release();
