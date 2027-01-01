@@ -165,8 +165,9 @@ Now ask your assistant: *"What's unread in my inbox?"*
 | Non-destructive reads | always | Reads use `BODY.PEEK`. Marking read takes an explicit `markRead: true` |
 | `read_only` | off | Hides every tool that changes mail and stops background services. `markRead` is refused. `export_email` and `download_attachment` can still save new files to allowed folders |
 | Send rate limit | 10 per minute per account | Set with `settings.rate_limit`. Counted per running server: each AI window starts its own server with its own count, so two windows can send 20 |
+| Approval step (`require_approval`) | off | You say yes in a form before each send, permanent delete and new forwarding rule, even if your app is set to always allow the tool. [Details](#approval-step-opt-in) |
 | Duplicate-send guard | on | A retried send is spotted and refused unless you pass `allow_duplicate` (on `send_email`, `reply_email`, `forward_email` and `send_draft`). A send whose result is unknown is never retried for you: check Sent first |
-| Who can receive mail | your client's approval | `send_email`, `reply_email`, `forward_email` and the other send tools can send to any address; your MCP client's approval prompt is the check. The forwarding allowlist below covers standing forwards (Sieve and local rules) only |
+| Who can receive mail | your client's approval | `send_email`, `reply_email`, `forward_email` and the other send tools can send to any address; your MCP client's approval prompt is the check, unless you turn on `require_approval`. The forwarding allowlist below covers standing forwards (Sieve and local rules) only |
 | Audit log | on | Writes are logged, with sensitive fields hidden, to `~/.local/share/email-mcp/audit.log` |
 | Untrusted-content markers | always | Email text in tool output is wrapped in `<<<UNTRUSTED_EXTERNAL_CONTENT>>>` markers that tell the model it is data, not instructions |
 | Safe file reading | always | Attachments sent by file path must be absolute, regular files; hidden files and folders (`~/.ssh`, `.env`), system folders, `~/Library` and this app's own folders are refused, symlinks included |
@@ -345,6 +346,7 @@ two accounts share a name.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `settings.require_approval` | `false` | You approve each send, permanent delete and new forwarding rule. [Details](#approval-step-opt-in) |
 | `settings.idle_exit` | `0` (off) | Seconds without a request before the stdio server exits. A backstop for clients that never close the pipe |
 | `settings.send.max_attachment_mb` | `25` | Cap on attachments per message. Known providers may lower it. An account-level `max_attachment_mb` overrides it |
 | `settings.cache.enabled` | `true` | Local header-and-flags copy (`mailboxes = ["INBOX"]`, `window_days = 90`, `max_size_mb = 500`) |
@@ -366,6 +368,7 @@ Set these in your client's MCP config instead of writing a file:
 | `MCP_EMAIL_PASSWORD` or `MCP_EMAIL_PASSWORD_COMMAND` | your app password, or a command that prints it |
 
 Settings have matching variables too, for example `MCP_EMAIL_READ_ONLY=true`,
+`MCP_EMAIL_REQUIRE_APPROVAL=true`,
 `MCP_EMAIL_TOOLSET`, `MCP_EMAIL_TOOLS`, `MCP_EMAIL_RATE_LIMIT` and `MCP_EMAIL_IDLE_EXIT`. The
 filter-rule lists are `MCP_EMAIL_SIEVE_ALLOWED_REDIRECTS` and
 `MCP_EMAIL_SIEVE_ALLOWED_PROGRAMS` (comma-separated). Yes/no variables take
@@ -376,12 +379,13 @@ If a `config.toml` exists too, the account comes from the variables but the
 `[settings]` still come from the file, and the server prints one line saying
 so.
 
-One variable also works beside a `config.toml`: `MCP_EMAIL_READ_ONLY=true`
-in an AI app's `env` block makes that app read-only. It can never turn
-read-only off: `read_only` turned on in either place wins. Every other
-`MCP_EMAIL_*` variable is ignored while the file is in charge, and the server
-prints a warning that names them, so a leftover variable never changes what
-your setup does.
+Two variables also work beside a `config.toml`, in an AI app's `env` block:
+`MCP_EMAIL_READ_ONLY=true` makes that app read-only, and
+`MCP_EMAIL_REQUIRE_APPROVAL=true` turns on the approval step for it. They can
+never turn a limit off: `read_only` or `require_approval` turned on in either
+place wins. Every other `MCP_EMAIL_*` variable is ignored while the file is in
+charge, and the server prints a warning that names them, so a leftover variable
+never changes what your setup does.
 
 ### Docker
 
@@ -447,7 +451,8 @@ Safety:
   script is checked, so removing an address takes effect without a restart.
 - The list covers standing forwards only. One-off sends (`send_email`,
   `reply_email`, `forward_email` and the other send tools) can go to any
-  address; your MCP client's approval prompt is the check there.
+  address; your MCP client's approval prompt is the check there, or the
+  [approval step](#approval-step-opt-in) if you turn it on.
 - The Sieve `filter` command (hand mail to a program on the server) is refused
   unless you name the program in `[sieve] allowed_programs`.
 - A local rule cannot move mail into Trash, Junk, Drafts, Sent, Archive or
@@ -464,6 +469,56 @@ allowed_programs = ["my-filter-program"]                 # also only you
 [accounts.sieve]        # optional; defaults to the IMAP host, port 4190, STARTTLS
 enabled = true
 ```
+
+### Approval step (opt-in)
+
+Most AI apps ask before they run a tool, until you pick "always allow". After
+that, a malicious email could talk the AI into sending something. With this on,
+the server asks you itself:
+
+```toml
+[settings]
+require_approval = true
+```
+
+Setup offers it when you turn on sending, and `imap-wizard config edit` changes
+it. Restart your AI app afterwards. No tool can turn it off.
+
+**What asks:** `send_email`, `reply_email`, `forward_email`, `send_draft`,
+`schedule_email`, sending with `apply_template`, `delete_email` with
+`permanent: true`, a local rule that forwards, and saving or activating a Sieve
+script that forwards. Moves, labels, flags, drafts and moves to Trash never ask.
+
+**What you see:** the recipients (Bcc too), attachments, subject and text. A
+long text is shortened, and the form says how much is not shown. Claude Code
+shows only the first three lines, so the form also counts the recipients, files
+and characters. Say no if something is missing. What you
+approve is what goes out: if anything changes, you are asked again, and one yes
+covers one action.
+
+**If you do not say yes:** nothing is sent. If the app cannot show the form, or
+you close it, the email is saved in Drafts for you to send yourself. If you
+decline, nothing is saved. Some apps decline by themselves when they cannot show
+a form, which looks the same.
+
+**When nobody is there:** a scheduled email asks when it is scheduled, then goes
+out on time without asking. Emails already in the queue, and forwarding rules
+that already exist, keep working.
+
+**What it needs:** an app that supports MCP elicitation, connected over stdio.
+
+| App | Shows the form |
+|---|---|
+| Claude Code (terminal), Code tab in the Claude desktop app | yes. Tried in the terminal; the Code tab is per its docs. `claude -p` and scheduled runs have nobody to ask |
+| VS Code with Copilot | yes, per its docs, except in Autopilot, which cancels it |
+| Cursor | yes, but Cursor has an open bug where it does not appear with several windows open |
+| Codex | depends on its approval policy, which can reject forms |
+| Chats in the Claude desktop app | documented for remote connectors only, so expect drafts |
+| Any app over `imap-wizard http` | no, you get drafts |
+
+**What it does not cover:** the `imap-wizard send` command. An AI that can run
+commands on your computer can use it, or edit `config.toml`. An app can also be
+set to answer forms for you, for example with a Claude Code hook.
 
 ### Local body cache (opt-in)
 

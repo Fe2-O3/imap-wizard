@@ -24,6 +24,7 @@ import {
 import { AppConfigFileSchema } from '../config/schema.js';
 import { findConsistencyIssues, findUnknownKeys } from '../config/validate.js';
 import ensureInteractive from './guard.js';
+import { APPROVAL_MESSAGE } from './tools-commands.js';
 
 function printConfigUsage(): void {
   console.log(`Usage: imap-wizard config <subcommand>
@@ -66,6 +67,7 @@ async function showConfig(): Promise<void> {
     `  verification.include_magic_links = ${config.settings.verification.includeMagicLinks}`,
   );
   console.log(`  read_only  = ${config.settings.readOnly}`);
+  console.log(`  require_approval = ${config.settings.requireApproval ?? false}`);
   console.log(`  toolset    = ${config.settings.toolset}`);
   console.log(
     `  tools      = ${
@@ -153,6 +155,7 @@ async function editSettings(): Promise<void> {
   log.info(`  verification.enabled = ${settings.verification.enabled}`);
   log.info(`  verification.include_magic_links = ${settings.verification.include_magic_links}`);
   log.info(`  read_only  = ${settings.read_only}`);
+  log.info(`  require_approval = ${settings.require_approval}`);
 
   const rateLimitStr = await text({
     message: 'Rate limit (max emails per minute per account)',
@@ -213,6 +216,15 @@ async function editSettings(): Promise<void> {
     return;
   }
 
+  const requireApproval = await confirm({
+    message: APPROVAL_MESSAGE,
+    initialValue: settings.require_approval,
+  });
+  if (isCancel(requireApproval)) {
+    cancel('Cancelled.');
+    return;
+  }
+
   const updatedConfig = {
     ...config,
     settings: {
@@ -228,6 +240,7 @@ async function editSettings(): Promise<void> {
         include_magic_links: includeMagicLinks,
       },
       read_only: readOnly,
+      require_approval: requireApproval,
     },
   };
 

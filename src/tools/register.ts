@@ -8,6 +8,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { readAllowedPrograms, readAllowedRedirects } from '../config/loader.js';
 import type ConnectionManager from '../connections/manager.js';
+import ApprovalGate from '../safety/approval.js';
 import type CalendarService from '../services/calendar.service.js';
 import type HooksService from '../services/hooks.service.js';
 import type ImapService from '../services/imap.service.js';
@@ -120,20 +121,26 @@ export default function registerAllTools(
 
   // Write tools — skipped in read-only mode
   if (!readOnly) {
-    registerSendTools(server, smtpService);
-    registerManageTools(server, imapService);
+    // Off unless the owner turned it on. No tool can change the setting.
+    const approval = new ApprovalGate({
+      enabled: config.settings.requireApproval ?? false,
+      server: fullServer,
+      keepDraft: (account, mail) => imapService.saveComposedDraft(account, mail),
+    });
+    registerSendTools(server, smtpService, approval);
+    registerManageTools(server, imapService, approval);
     registerLabelTools(server, imapService);
     // bulk_action sits in "tidy up"; it can delete only when deleting is allowed.
     const allowed = allowedTools(toolset, tools);
     registerBulkTools(server, imapService, {
       allowDelete: !allowed || allowed.has('delete_email'),
     });
-    registerDraftTools(server, imapService, smtpService);
+    registerDraftTools(server, imapService, smtpService, approval);
     registerFolderTools(server, imapService);
-    registerTemplateWriteTools(server, templateService, imapService, smtpService);
-    registerSchedulerTools(server, schedulerService);
+    registerTemplateWriteTools(server, templateService, imapService, smtpService, approval);
+    registerSchedulerTools(server, schedulerService, approval);
     registerWatcherWriteTools(server, hooksService);
-    registerSieveWriteTools(server, connections, sieveManager);
+    registerSieveWriteTools(server, connections, sieveManager, approval);
     registerLocalRulesWriteTools(
       server,
       localRulesStore,
@@ -141,6 +148,7 @@ export default function registerAllTools(
       imapService,
       config,
       readAllowedRedirects,
+      approval,
     );
   }
 }

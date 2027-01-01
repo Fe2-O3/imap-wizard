@@ -11,6 +11,7 @@ import { DEFAULT_SEND_LIMIT_MB, resolveSendLimitMb } from '../config/send-limit.
 import { redactedError, sentCredentials } from '../connections/credential-redaction.js';
 import type { IConnectionManager } from '../connections/types.js';
 import { mcpLog } from '../logging.js';
+import type { ApproveMail } from '../safety/approval.js';
 import type RateLimiter from '../safety/rate-limiter.js';
 import { MAX_EMAIL_BODY_LENGTH, sanitizeTemplateVariable } from '../safety/validation.js';
 import type { AccountConfig, DryRunPlan, SendResult } from '../types/index.js';
@@ -195,12 +196,17 @@ export default class SmtpService {
   // Send email
   // -------------------------------------------------------------------------
 
-  async sendEmail(accountName: string, options: SendEmailOptions): Promise<SendResult> {
+  async sendEmail(
+    accountName: string,
+    options: SendEmailOptions,
+    approve?: ApproveMail,
+  ): Promise<SendResult> {
     const key = `${accountName}|${options.to.slice().sort().join(',')}|${options.subject}`;
     return this.guardedSend(key, options.allowDuplicate, async () => {
-      this.checkRateLimit(accountName);
+      this.checkRateLimit(accountName, approve);
 
       const mailOptions = await this.composeSend(accountName, options);
+      await this.approved(accountName, mailOptions, approve);
       const transport = await this.connections.getSmtpTransport(accountName);
 
       const result = await this.sendWithRecovery(accountName, transport, mailOptions);
@@ -263,12 +269,17 @@ export default class SmtpService {
   // Reply
   // -------------------------------------------------------------------------
 
-  async replyToEmail(accountName: string, options: ReplyOptions): Promise<SendResult> {
+  async replyToEmail(
+    accountName: string,
+    options: ReplyOptions,
+    approve?: ApproveMail,
+  ): Promise<SendResult> {
     const key = `${accountName}|reply|${options.mailbox ?? 'INBOX'}|${options.emailId}|${options.replyAll ? 'all' : 'one'}`;
     return this.guardedSend(key, options.allowDuplicate, async () => {
-      this.checkRateLimit(accountName);
+      this.checkRateLimit(accountName, approve);
 
       const { mailOptions, warnings } = await this.composeReply(accountName, options);
+      await this.approved(accountName, mailOptions, approve);
       const transport = await this.connections.getSmtpTransport(accountName);
 
       const result = await this.sendWithRecovery(accountName, transport, mailOptions);
@@ -394,14 +405,19 @@ export default class SmtpService {
   // Forward
   // -------------------------------------------------------------------------
 
-  async forwardEmail(accountName: string, options: ForwardOptions): Promise<SendResult> {
+  async forwardEmail(
+    accountName: string,
+    options: ForwardOptions,
+    approve?: ApproveMail,
+  ): Promise<SendResult> {
     return this.guardedSend(
       SmtpService.forwardKey(accountName, options),
       options.allowDuplicate,
       async () => {
-        this.checkRateLimit(accountName);
+        this.checkRateLimit(accountName, approve);
 
         const mailOptions = await this.composeForward(accountName, options);
+        await this.approved(accountName, mailOptions, approve);
         const transport = await this.connections.getSmtpTransport(accountName);
 
         const result = await this.sendWithRecovery(accountName, transport, mailOptions);
@@ -531,13 +547,29 @@ export default class SmtpService {
   // Rate limit check
   // -------------------------------------------------------------------------
 
-  private checkRateLimit(accountName: string): void {
+  /** Uses up one send. One that waits for approval uses it up in `approved`, once it is a yes. */
+  private checkRateLimit(accountName: string, approve?: ApproveMail): void {
+    if (approve) {
+      this.assertRateLimitAvailable(accountName);
+      return;
+    }
     if (!this.rateLimiter.tryConsume(accountName)) {
       throw new Error(
         `Rate limit exceeded for account "${accountName}". ` +
           `Please wait before sending more emails.`,
       );
     }
+  }
+
+  /** With the approval step on, stops here unless the owner approved this very message. */
+  private async approved(
+    accountName: string,
+    mail: Record<string, unknown>,
+    approve?: ApproveMail,
+  ): Promise<void> {
+    if (!approve) return;
+    await approve(mail);
+    this.checkRateLimit(accountName);
   }
 
   /** Like `checkRateLimit`, but does not use up a send. */
@@ -781,12 +813,14 @@ export default class SmtpService {
     draftId: number,
     mailbox?: string,
     allowDuplicate?: boolean,
+    approve?: ApproveMail,
   ): Promise<SendResult> {
     const key = `${accountName}|draft|${mailbox ?? ''}|${draftId}`;
     const { result, draftsPath } = await this.guardedSend(key, allowDuplicate, async () => {
-      this.checkRateLimit(accountName);
+      this.checkRateLimit(accountName, approve);
 
       const composed = await this.composeDraft(accountName, draftId, mailbox);
+      await this.approved(accountName, composed.mailOptions, approve);
       const transport = await this.connections.getSmtpTransport(accountName);
 
       const sent = await this.sendWithRecovery(accountName, transport, composed.mailOptions);

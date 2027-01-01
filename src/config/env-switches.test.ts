@@ -78,6 +78,17 @@ describe('environment switches beside a config file', () => {
     expect((await loadConfig(file)).settings.readOnly).toBe(true);
   });
 
+  it('MCP_EMAIL_REQUIRE_APPROVAL can turn the approval step on beside the file, never off', async () => {
+    process.env.MCP_EMAIL_REQUIRE_APPROVAL = 'true';
+    expect((await loadConfig(file)).settings.requireApproval).toBe(true);
+    expect(printed()).toContain('MCP_EMAIL_REQUIRE_APPROVAL turns the approval step on');
+    expect(printed()).not.toContain('not used');
+
+    await fs.writeFile(file, TOML.replace('[settings]', '[settings]\nrequire_approval = true'));
+    process.env.MCP_EMAIL_REQUIRE_APPROVAL = 'false';
+    expect((await loadConfig(file)).settings.requireApproval).toBe(true);
+  });
+
   it('refuses a read-only value it cannot read, instead of starting read-write', async () => {
     process.env.MCP_EMAIL_READ_ONLY = 'enabled';
     await expect(loadConfig(file)).rejects.toThrow(/MCP_EMAIL_READ_ONLY/);

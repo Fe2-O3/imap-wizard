@@ -102,6 +102,11 @@ export const TOOL_PICK_MESSAGE =
   'What else may your AI do? Ticked boxes are on. Space ticks, enter saves.\n' +
   'Your answer about sending is already ticked or unticked. Change any of this later with: imap-wizard tools';
 
+/** The question behind `require_approval`, in setup and in `imap-wizard config edit`. */
+export const APPROVAL_MESSAGE =
+  'Approve each email yourself before it is sent? Your AI app shows a form with the recipients and text.\n' +
+  'Permanent deletes and new forwarding rules ask too. If the app cannot show the form, the email is saved as a draft.';
+
 /** The same question in `imap-wizard tools`, where the ticks are today's choice. */
 export const TOOL_CHANGE_MESSAGE =
   'What may your AI do? Ticked boxes are on now. Space ticks, enter saves.';
@@ -253,6 +258,9 @@ async function pickTools(): Promise<void> {
   if (!picked.includes('read')) log.info('Reading stays on: the other boxes need it.');
   await setToolGroupsInConfig(groups);
   await afterToolChoice(groups);
+  if (groups.includes('send') && !config.settings.require_approval) {
+    log.info('To approve each email yourself before it is sent, run: imap-wizard config edit');
+  }
   readOnlyNote(config);
   outro(
     `Saved. Your AI can now: ${describeChoice({ ...config.settings, tools: groups })}. Restart your AI app to load it.`,

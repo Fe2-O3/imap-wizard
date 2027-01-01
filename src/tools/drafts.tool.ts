@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import ApprovalGate from '../safety/approval.js';
 import audit from '../safety/audit.js';
 import { MAX_EMAIL_BODY_LENGTH, validateInputLength } from '../safety/validation.js';
 
@@ -22,6 +23,7 @@ export default function registerDraftTools(
   server: McpServer,
   imapService: ImapService,
   smtpService: SmtpService,
+  approval: ApprovalGate = ApprovalGate.off(),
 ): void {
   // ---------------------------------------------------------------------------
   // save_draft
@@ -126,14 +128,20 @@ export default function registerDraftTools(
       }),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ account, id, mailbox, allow_duplicate: allowDuplicate, dryRun }) => {
+    async ({ account, id, mailbox, allow_duplicate: allowDuplicate, dryRun }, ctx) => {
       try {
         if (dryRun) {
           return dryRunResult(
             await smtpService.previewSendDraft(account, id, mailbox, allowDuplicate),
           );
         }
-        const result = await smtpService.sendDraft(account, id, mailbox, allowDuplicate);
+        const result = await smtpService.sendDraft(
+          account,
+          id,
+          mailbox,
+          allowDuplicate,
+          approval.forMail(ctx, 'send_draft', account, 'Send this draft?', { id, mailbox }),
+        );
 
         await audit.log('send_draft', account, { id, mailbox, ...refusedForAudit(result) }, 'ok');
 
@@ -154,6 +162,12 @@ export default function registerDraftTools(
         };
       } catch (err) {
         if (dryRun) return dryRunFailure(err);
+        const held = await approval.resultFor(
+          err,
+          account,
+          `Draft ${id} was not sent and is still in Drafts.`,
+        );
+        if (held) return held;
         const errMsg = err instanceof Error ? err.message : String(err);
         await audit.log('send_draft', account, { id, mailbox }, 'error', errMsg);
         return {

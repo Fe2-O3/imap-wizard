@@ -15,6 +15,11 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 
 ### Added
 
+- You can now approve each email yourself before it goes out. It is off unless you turn it on. Setup offers it when you let your AI send, or set `require_approval = true` in `config.toml`. Your AI app then shows a form with the recipients and the text, and only your "Yes" sends that exact email. Permanent deletes and new forwarding rules ask too.
+  - If your app cannot show the form, or you do not answer, the email is saved as a draft. If you say no, nothing is sent or saved.
+  - A scheduled email asks when it is scheduled, then goes out on time.
+  - `imap-wizard http` cannot show the form, so it always saves a draft. The `imap-wizard send` command does not ask.
+  - To turn it on for one AI app only, set `MCP_EMAIL_REQUIRE_APPROVAL=true` in that app's settings.
 - Setup now asks one plain question before the tick boxes: may your AI send email as you? Both answers say what happens. "No" means it writes drafts and you press send. After any tool choice, in setup or in `imap-wizard tools`, a line says whether sending is on.
 - If every tool is on, the server log says that `imap-wizard tools` can shorten the list and what that saves (about 18,000 tokens for all 61 tools, about 11,000 for the 29 that setup starts with). Nothing changes unless you choose it. An update never removes tools.
 
@@ -23,7 +28,7 @@ This file lists what changed in each release of [IMAP Wizard](https://github.com
 - If no email account is set up yet, or `config.toml` has a mistake, your AI app no longer just shows "failed to connect". The server starts with no mail access and one tool that tells the assistant what is wrong and which command to run, such as `npx -y imap-wizard account add`. In a terminal it still prints the problem and stops.
 - A mistake in `config.toml` is now reported as one plain line per problem, for example `accounts.0.email: Invalid email address`. It used to print a block of JSON.
 - An empty or relative `XDG_CONFIG_HOME` (or the data, state and cache ones) is now ignored, as the XDG rules say. Before, the config was looked for in the folder the server was started from.
-- `MCP_EMAIL_READ_ONLY=true` in your AI app's settings now works when you also have a `config.toml`. It used to be ignored without a warning, so an entry you had marked read-only could still send and delete. It can only turn read-only on. Other `MCP_EMAIL_*` variables are still not used when a config file exists, and the server now names them so you know.
+- `MCP_EMAIL_READ_ONLY=true` in your AI app's settings now works when you also have a `config.toml`. It used to be ignored without a warning, so an entry you had marked read-only could still send and delete. It can only turn read-only on. Apart from this one and `MCP_EMAIL_REQUIRE_APPROVAL`, `MCP_EMAIL_*` variables are still not used when a config file exists, and the server now names them so you know.
 
 - `get_thread` now takes the email's ID (`emailId`), like the other tools. Before, it needed the Message-ID header, and an ID given by mistake returned a "thread" of unrelated mail. The Message-ID still works.
 - A tool call no longer fails because the email ID was passed under another tool's name for it. The tools call it `emailId`, `id` or `email_id`, and each now accepts all three. An ID or a length limit given as a number or as text is accepted either way.

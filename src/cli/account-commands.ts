@@ -50,6 +50,7 @@ import ensureInteractive from './guard.js';
 import { buildServerEntry, runInstall } from './install-commands.js';
 import { detectProvider } from './providers.js';
 import {
+  APPROVAL_MESSAGE,
   afterToolChoice,
   SEND_ANSWERS,
   SEND_QUESTION,
@@ -616,6 +617,7 @@ async function addAccount(): Promise<void> {
 
   // 5. On a first setup, ask what the AI may do. Later changes: `imap-wizard tools`.
   let toolGroups: ToolGroup[] | undefined;
+  let requireApproval = false;
   if (!existingConfig) {
     // Sending first, as its own question: nothing about it is decided for them.
     const maySend = await select<boolean>({
@@ -638,6 +640,14 @@ async function addAccount(): Promise<void> {
       return;
     }
     toolGroups = normalizeToolGroups(picked);
+    if (toolGroups.includes('send') || toolGroups.includes('templates')) {
+      const approve = await confirm({ message: APPROVAL_MESSAGE, initialValue: false });
+      if (isCancel(approve)) {
+        cancel('Setup cancelled. Nothing was saved.');
+        return;
+      }
+      requireApproval = approve;
+    }
   }
 
   // 6. Save
@@ -665,6 +675,7 @@ async function addAccount(): Promise<void> {
           send: { max_attachment_mb: 25 },
           idle_exit: 0,
           read_only: false,
+          require_approval: requireApproval,
           toolset: 'full',
           ...(toolGroups ? { tools: toolGroups } : {}),
           cache: {

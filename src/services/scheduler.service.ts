@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { SCHEDULED_DIR, SCHEDULED_SENT_DIR } from '../config/xdg.js';
+import type { ApproveMail } from '../safety/approval.js';
 import audit from '../safety/audit.js';
 import type { ScheduledEmail, SendResult } from '../types/index.js';
 import type ImapService from './imap.service.js';
@@ -95,6 +96,8 @@ export default class SchedulerService {
       inReplyTo?: string;
       references?: string[];
     },
+    /** The approval step. It happens now: nobody is there to answer when the mail goes out. */
+    approve?: ApproveMail,
   ): Promise<ScheduledEmail> {
     const sendAtDate = new Date(options.sendAt);
     if (Number.isNaN(sendAtDate.getTime())) {
@@ -103,6 +106,17 @@ export default class SchedulerService {
     if (sendAtDate.getTime() <= Date.now()) {
       throw new Error('send_at must be in the future');
     }
+    await approve?.({
+      to: options.to.join(', '),
+      cc: options.cc?.join(', '),
+      bcc: options.bcc?.join(', '),
+      subject: options.subject,
+      ...(options.html ? { html: options.body } : { text: options.body }),
+      ...(options.inReplyTo ? { inReplyTo: options.inReplyTo } : {}),
+      ...(options.references ? { references: options.references.join(' ') } : {}),
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    });
 
     const scheduled: ScheduledEmail = {
       id: crypto.randomUUID(),

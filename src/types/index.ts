@@ -219,6 +219,8 @@ export interface AppConfig {
     /** Seconds without an MCP request before the stdio server exits; 0 disables. */
     idleExit: number;
     readOnly: boolean;
+    /** The owner approves each send, permanent delete and new forwarding rule. Absent means off. */
+    requireApproval?: boolean;
     /** Which tools to register: everything, everyday mail work, or triage and read only. */
     toolset: Toolset;
     /** Tool groups to register. When set it wins over toolset; absent means use toolset. */

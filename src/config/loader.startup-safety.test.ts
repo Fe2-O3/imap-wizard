@@ -169,6 +169,16 @@ describe('loadConfig start-up safety', () => {
       expect((await loadConfig(file)).settings.readOnly).toBe(true);
     });
 
+    it('keeps the approval step on when either place turns it on', async () => {
+      Object.assign(process.env, ENV_ACCOUNT, { MCP_EMAIL_REQUIRE_APPROVAL: 'true' });
+      await write('[settings]\nrequire_approval = false\n');
+      expect((await loadConfig(file)).settings.requireApproval).toBe(true);
+      delete process.env.MCP_EMAIL_REQUIRE_APPROVAL;
+      expect((await loadConfig(file)).settings.requireApproval).toBe(false);
+      await write('[settings]\nrequire_approval = true\n');
+      expect((await loadConfig(file)).settings.requireApproval).toBe(true);
+    });
+
     it.each(['1', 'TRUE', 'True', 'yes'])('reads MCP_EMAIL_READ_ONLY=%s as on', async (value) => {
       Object.assign(process.env, ENV_ACCOUNT, { MCP_EMAIL_READ_ONLY: value });
 

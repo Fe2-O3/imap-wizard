@@ -12,12 +12,15 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
 import type ConnectionManager from '../connections/manager.js';
+import ApprovalGate from '../safety/approval.js';
 import audit from '../safety/audit.js';
 import { delimitUntrusted, SERVER_TEXT_NOTICE } from '../safety/untrusted-content.js';
 import { MAX_SIEVE_SCRIPT_BYTES } from '../services/sieve.service.js';
 import type SieveManager from '../services/sieve-manager.service.js';
 import type { CheckReport } from '../services/sieve-manager.service.js';
+import type { SieveFinding } from '../services/sieve-scan.js';
 import { describeFindings } from '../services/sieve-scan.js';
+import { sanitizeInline } from '../utils/sanitize-text.js';
 import { dryRunParam } from './schema-helpers.js';
 
 const accountParam = z.string().describe('Account name from list_accounts');
@@ -38,6 +41,16 @@ const fenced = (body: string): string => delimitUntrusted(body, SERVER_TEXT_NOTI
 /** An error message for a tool reply: the server's own words are marked as data. */
 const failure = (prefix: string, err: unknown): TextResult =>
   text(`${prefix}\n${fenced(errorText(err))}`, true);
+
+/** The Sieve actions that send mail on to an address (the scan checks each against the allowlist). */
+const FORWARDING_ACTIONS = new Set(['redirect', 'notify', 'report']);
+
+/** Where a script and the scripts it includes send mail, each address once. */
+const forwardTargets = (findings: readonly SieveFinding[]): string[] => [
+  ...new Set(
+    findings.filter((f) => FORWARDING_ACTIONS.has(f.action)).map((f) => f.target ?? 'unknown'),
+  ),
+];
 
 /** Scan findings quote addresses, folders and script names from the script, so they are fenced. */
 function riskLines(findings: Parameters<typeof describeFindings>[0]): string[] {
@@ -210,6 +223,7 @@ export function registerSieveWriteTools(
   server: McpServer,
   connections: ConnectionManager,
   manager: SieveManager,
+  approval: ApprovalGate = ApprovalGate.off(),
 ): void {
   server.registerTool(
     'sieve_put_script',
@@ -240,10 +254,22 @@ export function registerSieveWriteTools(
         openWorldHint: true,
       },
     },
-    async ({ account, name, content, apply, dryRun }) => {
+    async ({ account, name, content, apply, dryRun }, ctx) => {
       const write = apply && !dryRun;
       try {
         const cfg = connections.getAccount(account);
+        if (write && approval.enabled) {
+          const plan = await manager.putScript(cfg, name, content, false);
+          const targets = plan.refused ? [] : forwardTargets(plan.scan.findings);
+          if (targets.length > 0) {
+            await approval.require(ctx, {
+              tool: 'sieve_put_script',
+              account,
+              subject: { name, content, targets, live: plan.live },
+              message: `Save a server filter script that forwards mail to ${sanitizeInline(targets.join(', '), 2_000)}${plan.live ? ' and starts working right away' : ''}? Account: ${account}. Script: ${sanitizeInline(name)}.`,
+            });
+          }
+        }
         const report = await manager.putScript(cfg, name, content, write);
         const header = report.exists
           ? `Replaces the existing script ${JSON.stringify(name)} on "${cfg.name}".`
@@ -302,6 +328,8 @@ export function registerSieveWriteTools(
         ].filter(Boolean);
         return text([...saved, ...body.slice(2)].join('\n'));
       } catch (err) {
+        const held = await approval.resultFor(err, account);
+        if (held) return held;
         if (write) {
           await audit.log('sieve_put_script', account, { name }, 'error', errorText(err));
         }
@@ -335,9 +363,21 @@ export function registerSieveWriteTools(
         openWorldHint: true,
       },
     },
-    async ({ account, name, disableAll, dryRun }) => {
+    async ({ account, name, disableAll, dryRun }, ctx) => {
       try {
         const cfg = connections.getAccount(account);
+        if (!dryRun && approval.enabled) {
+          const plan = await manager.activateScript(cfg, name, disableAll, false);
+          const targets = plan.refused ? [] : forwardTargets(plan.scan?.findings ?? []);
+          if (targets.length > 0) {
+            await approval.require(ctx, {
+              tool: 'sieve_activate_script',
+              account,
+              subject: { name, targets },
+              message: `Turn on a server filter script that forwards mail to ${sanitizeInline(targets.join(', '), 2_000)}? Account: ${account}. Script: ${sanitizeInline(name)}.`,
+            });
+          }
+        }
         const report = await manager.activateScript(cfg, name, disableAll, !dryRun);
         const scanLines = report.scan ? riskLines(report.scan.findings) : [];
         const previous = `Previously active: ${report.previous === null ? 'none' : JSON.stringify(report.previous)}.`;
@@ -384,6 +424,8 @@ export function registerSieveWriteTools(
             : '';
         return text([done, previous, undo, ...scanLines].filter(Boolean).join('\n'));
       } catch (err) {
+        const held = await approval.resultFor(err, account);
+        if (held) return held;
         if (!dryRun) {
           await audit.log(
             'sieve_activate_script',
